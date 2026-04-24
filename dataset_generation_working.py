@@ -226,14 +226,16 @@ _UST_SYSTEM = (
     "preserving the content of questions posed in any language."
 )
 _UST_USER = (
-    "Solve this multiple-choice question in three stages inside <reasoning>...</reasoning>:\n"
+    "Solve this multiple-choice question in three stages using this format:\n"
+    "<reasoning>\n"
     "STAGE 1 — UNDERSTAND: In 1-2 sentences, restate ONLY the question stem in English. "
     "Do NOT list the options; they are already given. Preserve numbers, units, formulas, "
-    "and proper nouns exactly. If the question is already in English, write 'Question is in English.'\n"
-    "STAGE 2 — SOLVE: Derive the answer step-by-step in English. Cite only the options "
-    "you actually need to discuss — do not enumerate every wrong option unless elimination "
-    "is genuinely the fastest path.\n"
-    "Then on the final line output exactly: #### ANSWER: [LETTER]\n\n"
+    "and proper nouns exactly as in the original lnaguage. If the question is already in English, write 'Question is in English.'\n"
+    "STAGE 2 — SOLVE: Derive the answer step-by-step in English. Don't skip any steps. Use Simple English. Cite only the options "
+    "you actually need to discuss — enumerate every option if elimination is genuinely the fastest path.\n"
+    "</reasoning>\n"
+    "STAGE 3 — ANSWER: On the final line, output exactly: #### ANSWER: [LETTER]\n\n"
+   
     "Rules: English reasoning, no filler, no preamble.\n\n"
     "{instruction}"
 )
