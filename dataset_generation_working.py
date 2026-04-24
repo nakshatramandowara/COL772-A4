@@ -63,17 +63,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mode", choices=MODES, required=True)
 
     # Always required
-    parser.add_argument("--teacher_model", required=True)
+    parser.add_argument("--teacher_model", default="Qwen/Qwen2.5-7B-Instruct")
     parser.add_argument(
         "--correct_indices_file", required=True,
         help="probe: written here; generate: read from here",
     )
 
-    # Generate-mode only
     parser.add_argument(
         "--num_samples", type=str, default=None,
-        help="[generate] Comma-separated TRAIN counts for en,hi,bn,kn,ta. "
-             f"Sum must be <= --teacher_budget (default {DEFAULT_TEACHER_BUDGET}).",
+        help="[generate] TRAIN counts for en,hi,bn,kn,ta. "
+             f"Sum must be <= --teacher_budget (default {DEFAULT_TEACHER_BUDGET}). "
+             "[probe] Optional per-language cap on how many non-val rows to "
+             "probe; if omitted, probes the entire non-val pool.",
     )
     parser.add_argument(
         "--output_file", default=None,
@@ -91,7 +92,12 @@ def parse_args() -> argparse.Namespace:
         "--val_output_file", default=None,
         help="[probe] Path to save val JSONL (no teacher generations)",
     )
-
+    parser.add_argument(
+        "--probe_output_file", default=None,
+        help="[probe] Optional path to write ALL teacher generations "
+             "(including incorrect ones) as JSONL for manual inspection. "
+             "Useful for debugging prompts/system messages.",
+    )
     # Shared: sampling
     parser.add_argument("--dataset_path", default=None)
     parser.add_argument("--seed", type=int, default=42)
@@ -101,7 +107,7 @@ def parse_args() -> argparse.Namespace:
     )
 
     # Shared: generation
-    parser.add_argument("--max_new_tokens", type=int, default=2048)
+    parser.add_argument("--max_new_tokens", type=int, default=1024)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top_p", type=float, default=1.0)
     parser.add_argument(
@@ -395,8 +401,14 @@ def run_probe_mode(args: argparse.Namespace) -> None:
     probe_rows_all: list[dict[str, Any]] = []
     val_indices_by_lang: dict[str, list[int]] = {}
     pool_sizes: dict[str, int] = {}
+    # Optional per-language cap on probe rows (for quick prompt iteration).
+    probe_caps: list[int] | None = None
+    if args.num_samples:
+        probe_caps = _parse_num_samples(args.num_samples, "--num_samples")
+        LOGGER.info("Probe caps per language: %s",
+                    dict(zip(LANGUAGES, probe_caps)))
 
-    for lang, val_target in zip(LANGUAGES, val_counts):
+    for i_lang, (lang, val_target) in enumerate(zip(LANGUAGES, val_counts)):
         pool = _load_pool(lang)
         pool_sizes[lang] = len(pool)
         if not pool:
@@ -409,12 +421,19 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         )
         val_indices_by_lang[lang] = sorted(val_set)
 
+        # Apply optional probe cap: sample deterministically from non_val.
+        probe_non_val = non_val
+        if probe_caps is not None:
+            cap = probe_caps[i_lang]
+            if cap < len(non_val):
+                probe_non_val = rng.sample(non_val, cap)
+
         val_rows_all.extend(pool[i] for i in sorted(val_set))
-        probe_rows_all.extend(pool[i] for i in non_val)
+        probe_rows_all.extend(pool[i] for i in probe_non_val)
 
         LOGGER.info(
-            "  %s: pool=%d, val=%d, probe=%d",
-            lang, len(pool), len(val_set), len(non_val),
+            "  %s: pool=%d, val=%d, probe=%d (non_val=%d)",
+            lang, len(pool), len(val_set), len(probe_non_val), len(non_val),
         )
 
     # Write val JSONL (held-out test set; no teacher generations).
@@ -464,19 +483,47 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         for lang in LANGUAGES
     }
 
-    for row, gen in zip(probe_rows_all, generations):
-        lang = row.get("language", "")
-        if lang not in stats:
-            continue
-        stats[lang]["probed"] += 1
-        parsed = parse_generation(gen)
-        gold = (MMLUPro.get_answer_letter(row) or "").upper()[:1]
-        if parsed["final_answer"]:
-            stats[lang]["parsed_ok"] += 1
-            if parsed["final_answer"] == gold:
-                stats[lang]["correct"] += 1
-                correct_by_lang[lang].append(row["_idx"])
+    # Optional: open raw-outputs dump for debugging teacher behavior.
+    probe_dump_fp = None
+    if args.probe_output_file:
+        probe_dump_path = Path(args.probe_output_file)
+        probe_dump_path.parent.mkdir(parents=True, exist_ok=True)
+        probe_dump_fp = probe_dump_path.open("w", encoding="utf-8")
+        LOGGER.info("Dumping all probe outputs to %s", probe_dump_path)
 
+    try:
+        for row, gen in zip(probe_rows_all, generations):
+            lang = row.get("language", "")
+            if lang not in stats:
+                continue
+            stats[lang]["probed"] += 1
+            parsed = parse_generation(gen)
+            gold = (MMLUPro.get_answer_letter(row) or "").upper()[:1]
+            is_correct = False
+            if parsed["final_answer"]:
+                stats[lang]["parsed_ok"] += 1
+                if parsed["final_answer"] == gold:
+                    stats[lang]["correct"] += 1
+                    correct_by_lang[lang].append(row["_idx"])
+                    is_correct = True
+
+            if probe_dump_fp is not None:
+                probe_dump_fp.write(json.dumps({
+                    "_idx": row["_idx"],
+                    "language": lang,
+                    "subject": row.get("subject"),
+                    "question": row["question"],
+                    "options": list(row["options"]),
+                    "gold_answer": gold,
+                    "final_answer": parsed["final_answer"],
+                    "is_correct": is_correct,
+                    "reasoning": parsed["reasoning"],
+                    "raw_generation": parsed["raw_generation"],
+                }, ensure_ascii=False) + "\n")
+    finally:
+        if probe_dump_fp is not None:
+            probe_dump_fp.close()
+            
     # Save correct indices + metadata.
     indices_path = Path(args.correct_indices_file)
     indices_path.parent.mkdir(parents=True, exist_ok=True)
