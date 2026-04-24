@@ -1,19 +1,18 @@
 from __future__ import annotations
 import pandas as pd
 import argparse
-import heapq
 import json
 import logging
 import random
 import re
 import time
-from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 from datasets import Dataset
 
 from data.mmlupro import MMLUPro
+from dataset_generation import parse_args
 from utils import build_vllm_prompt, load_vllm_llm, prompt_vllm
 
 
@@ -40,6 +39,43 @@ REASONING_BLOCK_RE = re.compile(
 FILTER_MODES = ("keep_all", "keep_correct", "relabel")
 PROMPT_TEMPLATES = ("basic", "structured")
 
+# Default validation set sizes per language (en, hindi, bengali, kannada, tamil).
+DEFAULT_VAL_NUM_SAMPLES = "600,100,100,100,100"
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Query teacher and build train + val corpus JSONL")
+    # Required
+    parser.add_argument("--teacher_model", required=True)
+    parser.add_argument("--num_samples", type=str, required=True,
+                        help="Comma-separated TRAIN counts for en,hi,bn,kn,ta")
+    parser.add_argument("--output_file", required=True,
+                        help="Path to save train JSONL")
+    # Validation set
+    parser.add_argument("--val_output_file", default=None,
+                        help="Path to save val JSONL. If unset and --val_num_samples"
+                             " sums to >0, defaults to <output_file>.val.jsonl")
+    parser.add_argument("--val_num_samples", type=str, default=DEFAULT_VAL_NUM_SAMPLES,
+                        help="Comma-separated VAL counts for en,hi,bn,kn,ta "
+                             "(default: 600,100,100,100,100). Set to '0,0,0,0,0' to disable.")
+    # Sampling
+    parser.add_argument("--dataset_path", default=None)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--subject_alpha", type=float, default=0.5,
+                        help="0=uniform, 1=proportional")
+    parser.add_argument("--oversample_factor", type=float, default=1.0)
+    # Generation
+    parser.add_argument("--max_new_tokens", type=int, default=1024)
+    parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument("--top_p", type=float, default=1.0)
+    parser.add_argument("--prompt_template", default="basic", choices=PROMPT_TEMPLATES)
+    parser.add_argument("--gpu_memory_utilization", type=float, default=0.6)
+    parser.add_argument("--tensor_parallel_size", type=int, default=1)
+    # Filtering
+    parser.add_argument("--filter_mode", default="keep_correct", choices=FILTER_MODES)
+    # Misc
+    parser.add_argument("--log_level", default="INFO",
+                        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+    return parser.parse_args()
 
 def setup_logger(level: str) -> None:
     numeric_level = getattr(logging, level.upper(), logging.INFO)
@@ -83,7 +119,7 @@ def _sample_one_language(rows: list[dict[str, Any]],target: int,subject_alpha: f
     if remainder > 0:
         fracs = float_targets - int_targets
         top = fracs.nlargest(remainder).index
-        int_targets.loc[top] += 1 #increase byy 1 for top k  and here k is remainder
+        int_targets.loc[top] += 1  # increase by 1 for top k (k = remainder)
 
     # Sample per subject, capped at pool size.
     seed = rng.randint(0, 2**31)
@@ -98,7 +134,7 @@ def _sample_one_language(rows: list[dict[str, Any]],target: int,subject_alpha: f
             leftover.append(shuffled.iloc[take:])
         seed += 1
 
-    chosen = pd.concat(parts) 
+    chosen = pd.concat(parts)
     deficit = target - len(chosen)
     if deficit > 0 and leftover:
         pool = pd.concat(leftover).sample(frac=1, random_state=rng.randint(0, 2**31))
@@ -106,36 +142,104 @@ def _sample_one_language(rows: list[dict[str, Any]],target: int,subject_alpha: f
 
     return chosen.sample(frac=1, random_state=rng.randint(0, 2**31)).to_dict("records")
 
-def sample_datasets(
-    samples_per_language: list[int],
+
+def _split_val_from_pool(
+    pool: list[dict[str, Any]],
+    val_target: int,
+    rng: random.Random,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Randomly hold out `val_target` rows from `pool` for validation.
+
+    Returns (val_rows, remaining_rows). Selection is a simple uniform random
+    sample so val is representative of the raw distribution, not of the
+    subject-tilted training sample.
+    """
+    if val_target <= 0:
+        return [], list(pool)
+    if val_target >= len(pool):
+        LOGGER.warning(
+            "val_target %d >= pool size %d; using entire pool as val and "
+            "leaving no rows for training in this language",
+            val_target, len(pool),
+        )
+        shuffled = list(pool)
+        rng.shuffle(shuffled)
+        return shuffled, []
+
+    indices = list(range(len(pool)))
+    rng.shuffle(indices)
+    val_idx = set(indices[:val_target])
+    val_rows = [pool[i] for i in indices[:val_target]]
+    remaining = [row for i, row in enumerate(pool) if i not in val_idx]
+    return val_rows, remaining
+
+
+def sample_datasets_with_val(
+    train_samples_per_language: list[int],
+    val_samples_per_language: list[int],
     seed: int,
     subject_alpha: float,
-) -> Dataset:
-    """Load per-language splits via MMLUPro and sample each."""
-  
+) -> tuple[Dataset, Dataset]:
+    """Load per-language splits, carve out val first, then sample train.
+
+    Returns (train_dataset, val_dataset). Train and val are guaranteed
+    disjoint because val rows are removed from each language's pool before
+    train sampling runs.
+    """
     rng = random.Random(seed)
-    collected = []
-    for lang, target in zip(LANGUAGES, samples_per_language):
-        if target <= 0:
+    train_collected = []
+    val_collected = []
+
+    for lang, train_target, val_target in zip(
+        LANGUAGES, train_samples_per_language, val_samples_per_language
+    ):
+        if train_target <= 0 and val_target <= 0:
             continue
+
         mmlupro = MMLUPro(language=lang, logger=LOGGER)
         unified = mmlupro.get_unified_dataset()
         pool = unified.to_pandas().to_dict("records")
         if not pool:
             LOGGER.warning("No rows found for language %s; skipping", lang)
             continue
-        LOGGER.info(
-            "Language %s: pool=%d, requested=%d",
-            lang, len(pool), target,
-        )
-        chosen = _sample_one_language(rows=pool,target=target,subject_alpha=subject_alpha,rng=rng,)
-        if len(chosen) < target:
-            LOGGER.warning(
-                "Language %s: wanted %d samples but pool only yielded %d",lang, target, len(chosen))
-        collected.extend(chosen)
 
-    rng.shuffle(collected)
-    return Dataset.from_list(collected)
+        LOGGER.info(
+            "Language %s: pool=%d, train_requested=%d, val_requested=%d",
+            lang, len(pool), train_target, val_target,
+        )
+
+        # Carve out val first so train sampling cannot draw the same rows.
+        val_rows, remaining = _split_val_from_pool(
+            pool=pool, val_target=val_target, rng=rng,
+        )
+        val_collected.extend(val_rows)
+
+        if train_target <= 0:
+            continue
+
+        if not remaining:
+            LOGGER.warning(
+                "Language %s: no rows left after val split; skipping train",
+                lang,
+            )
+            continue
+
+        chosen = _sample_one_language(
+            rows=remaining,
+            target=train_target,
+            subject_alpha=subject_alpha,
+            rng=rng,
+        )
+        if len(chosen) < train_target:
+            LOGGER.warning(
+                "Language %s: wanted %d train samples but pool only yielded %d",
+                lang, train_target, len(chosen),
+            )
+        train_collected.extend(chosen)
+
+    rng.shuffle(train_collected)
+    rng.shuffle(val_collected)
+    return Dataset.from_list(train_collected), Dataset.from_list(val_collected)
 
 
 # ---------------------------------------------------------------------------
@@ -228,11 +332,7 @@ def parse_generation(raw_text: str) -> dict[str, str]:
 
 
 def _relabel_teacher_generation(raw: str, gold: str) -> str:
-    """Rewrite (or append) the `#### ANSWER:` line to contain `gold`.
-
-    Everything after the `#### ANSWER:` marker is dropped and replaced with a
-    clean single-letter answer line.
-    """
+    """Rewrite (or append) the `#### ANSWER:` line to contain `gold`."""
     match = ANSWER_RE.search(raw)
     if match:
         prefix = raw[: match.start()].rstrip()
@@ -274,147 +374,75 @@ def apply_filter(
     raise ValueError(f"Unknown filter mode: {mode!r}")
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
-
-
-def _parse_num_samples(raw_value: str) -> list[int]:
-    parts = [part.strip() for part in raw_value.split(",") if part.strip()]
-    if len(parts) != len(LANGUAGES):
-        raise ValueError(
-            "--num_samples must contain exactly 5 comma-separated integers "
-            "for english,hindi,bengali,kannada,tamil"
-        )
-    try:
-        counts = [int(part) for part in parts]
-    except ValueError as exc:
-        raise ValueError("--num_samples must contain only integers") from exc
-    if any(count < 0 for count in counts):
-        raise ValueError("--num_samples values must be >= 0")
-    return counts
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Query teacher and build train corpus JSONL")
-    # Required
-    parser.add_argument("--teacher_model", required=True)
-    parser.add_argument("--num_samples", type=str, required=True, help="Comma-separated counts for en,hi,bn,kn,ta")
-    parser.add_argument("--output_file", required=True)
-    # Sampling
-    parser.add_argument("--dataset_path", default=None)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--subject_alpha", type=float, default=0.5, help="0=uniform, 1=proportional")
-    parser.add_argument("--oversample_factor", type=float, default=1.0)
-    # Generation
-    parser.add_argument("--max_new_tokens", type=int, default=1024)
-    parser.add_argument("--temperature", type=float, default=0.0)
-    parser.add_argument("--top_p", type=float, default=1.0)
-    parser.add_argument("--prompt_template", default="basic", choices=PROMPT_TEMPLATES)
-    parser.add_argument("--gpu_memory_utilization", type=float, default=0.6)
-    parser.add_argument("--tensor_parallel_size", type=int, default=1)
-    # Filtering
-    parser.add_argument("--filter_mode", default="keep_correct", choices=FILTER_MODES)
-    # Misc
-    parser.add_argument("--log_level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
-    return parser.parse_args()
 
 # ---------------------------------------------------------------------------
-# Main
+# Generation + writing helpers
 # ---------------------------------------------------------------------------
 
 
 def _new_lang_stats() -> dict[str, int]:
-    return {"requested": 0,"drawn": 0,"parsed_ok": 0,"correct": 0,"written": 0,}
+    return {"requested": 0, "drawn": 0, "parsed_ok": 0, "correct": 0, "written": 0}
 
 
-def main() -> None:
-    args = parse_args()
-    setup_logger(args.log_level)
+def _generate_and_write(
+    rows_dataset: Dataset,
+    teacher,
+    tokenizer,
+    output_path: Path,
+    prompt_template: str,
+    max_new_tokens: int,
+    temperature: float,
+    top_p: float,
+    filter_mode: str,
+    requested_per_language: list[int],
+    label: str,
+) -> tuple[int, float, dict[str, dict[str, int]]]:
+    """Build prompts, run the teacher, filter, and write JSONL.
 
-    # Optional dataset-path override (applies class-wide to MMLUPro).
-    if args.dataset_path:
-        MMLUPro.LOCAL_DATASET_PATH = Path(args.dataset_path).resolve()
-        LOGGER.info("Overrode MMLUPro.LOCAL_DATASET_PATH = %s",
-                    MMLUPro.LOCAL_DATASET_PATH)
+    Returns (num_written, generation_seconds, per_language_stats).
+    """
+    if len(rows_dataset) == 0:
+        LOGGER.warning("[%s] no rows to generate; writing empty file", label)
+        output_path.write_text("", encoding="utf-8")
+        stats = {lang: _new_lang_stats() for lang in LANGUAGES}
+        for lang, req in zip(LANGUAGES, requested_per_language):
+            stats[lang]["requested"] = req
+        return 0, 0.0, stats
 
-    samples_per_language = _parse_num_samples(args.num_samples)
-    LOGGER.info(
-        "Requested samples per language (pre-oversample): %s",
-        dict(zip(LANGUAGES, samples_per_language)),
-    )
-
-    # Only oversample when we'll actually be dropping records.
-    if args.filter_mode == "keep_correct" and args.oversample_factor > 1.0:
-        draw_counts = [
-            int(round(c * args.oversample_factor)) for c in samples_per_language
-        ]
-    else:
-        draw_counts = list(samples_per_language)
-    LOGGER.info(
-        "Draw counts (post-oversample): %s",
-        dict(zip(LANGUAGES, draw_counts)),
-    )
-
-    output_path = Path(args.output_file)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # --- Sample ---
-    sampled = sample_datasets(
-        samples_per_language=draw_counts,
-        seed=args.seed,
-        subject_alpha=args.subject_alpha,
-    )
-    LOGGER.info("Collected %d sampled rows", len(sampled))
-    if len(sampled) == 0:
-        raise RuntimeError("No samples collected; aborting")
-
-    # --- Build prompts (batched) ---
     batch_messages: list[list[dict[str, str]]] = []
     instructions: list[str] = []
     rows: list[dict[str, Any]] = []
-    for row in sampled:
+    for row in rows_dataset:
         instruction = _build_instruction(row)
         messages = format_teacher_prompt(
             instruction=instruction,
             language=row.get("language", ""),
-            template_name=args.prompt_template,
+            template_name=prompt_template,
         )
         batch_messages.append(messages)
         instructions.append(instruction)
         rows.append(row)
 
-    # --- Load teacher ---
-    LOGGER.info("Loading teacher: %s", args.teacher_model)
-    teacher, tokenizer = load_vllm_llm(
-        model_id=args.teacher_model,
-        tensor_parallel_size=args.tensor_parallel_size,
-        gpu_memory_utilization=args.gpu_memory_utilization,
-    )
-
-    # Render the actual prompt strings for the `prompt` output field.
     prompt_strings = [build_vllm_prompt(tokenizer, msgs) for msgs in batch_messages]
 
-    # --- Generate ---
     LOGGER.info(
-        "Generating (n=%d, max_new_tokens=%d, temperature=%.2f)",
-        len(batch_messages), args.max_new_tokens, args.temperature,
+        "[%s] Generating (n=%d, max_new_tokens=%d, temperature=%.2f)",
+        label, len(batch_messages), max_new_tokens, temperature,
     )
     t0 = time.time()
     generations = prompt_vllm(
         llm=teacher,
         tokenizer=tokenizer,
         batch_messages=batch_messages,
-        max_new_tokens=args.max_new_tokens,
-        temperature=args.temperature,
-        top_p=args.top_p,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        top_p=top_p,
     )
     gen_seconds = time.time() - t0
-    LOGGER.info("Teacher generation finished in %.1fs", gen_seconds)
+    LOGGER.info("[%s] Teacher generation finished in %.1fs", label, gen_seconds)
 
-    # --- Parse, filter, write ---
     stats: dict[str, dict[str, int]] = {lang: _new_lang_stats() for lang in LANGUAGES}
-    for lang, req in zip(LANGUAGES, samples_per_language):
+    for lang, req in zip(LANGUAGES, requested_per_language):
         stats[lang]["requested"] = req
 
     written = 0
@@ -427,8 +455,6 @@ def main() -> None:
                 stats[lang]["drawn"] += 1
 
             parsed = parse_generation(gen_text)
-
-            # MMLUPro.get_answer_letter handles int/digit/letter answers robustly.
             gold = MMLUPro.get_answer_letter(row) or ""
             gold = gold.upper()[:1]
 
@@ -448,7 +474,7 @@ def main() -> None:
                 "teacher_generation": parsed["raw_generation"],
             }
 
-            filtered = apply_filter(record, mode=args.filter_mode)
+            filtered = apply_filter(record, mode=filter_mode)
             if filtered is None:
                 continue
 
@@ -457,15 +483,24 @@ def main() -> None:
             if lang in stats:
                 stats[lang]["written"] += 1
 
-    LOGGER.info("Wrote %d records to %s", written, output_path)
+    LOGGER.info("[%s] Wrote %d records to %s", label, written, output_path)
+    return written, gen_seconds, stats
 
-    # --- Sidecar stats ---
+
+def _write_stats_sidecar(
+    output_path: Path,
+    args: argparse.Namespace,
+    stats: dict[str, dict[str, int]],
+    gen_seconds: float,
+    written: int,
+    extra: dict[str, Any] | None = None,
+) -> None:
     stats_path = output_path.with_suffix(output_path.suffix + ".stats.json")
-    teacher_accuracy = {}
-    for lang, s in stats.items():
-        denom = s["drawn"]
-        teacher_accuracy[lang] = (s["correct"] / denom) if denom else 0.0
-    payload = {
+    teacher_accuracy = {
+        lang: (s["correct"] / s["drawn"]) if s["drawn"] else 0.0
+        for lang, s in stats.items()
+    }
+    payload: dict[str, Any] = {
         "teacher_model": args.teacher_model,
         "filter_mode": args.filter_mode,
         "prompt_template": args.prompt_template,
@@ -479,11 +514,13 @@ def main() -> None:
         "per_language": stats,
         "teacher_accuracy": teacher_accuracy,
     }
+    if extra:
+        payload.update(extra)
     with stats_path.open("w", encoding="utf-8") as fp:
         json.dump(payload, fp, ensure_ascii=False, indent=2)
     LOGGER.info("Wrote sidecar stats to %s", stats_path)
 
-    LOGGER.info("Per-language summary:")
+    LOGGER.info("Per-language summary (%s):", output_path.name)
     for lang in LANGUAGES:
         s = stats[lang]
         acc = teacher_accuracy[lang] * 100
@@ -491,6 +528,155 @@ def main() -> None:
             "  %s (%s): drawn=%d parsed_ok=%d correct=%d (%.1f%%) written=%d",
             lang, LANGUAGE_NAMES[lang],
             s["drawn"], s["parsed_ok"], s["correct"], acc, s["written"],
+        )
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_num_samples(raw_value: str, arg_name: str) -> list[int]:
+    parts = [part.strip() for part in raw_value.split(",") if part.strip()]
+    if len(parts) != len(LANGUAGES):
+        raise ValueError(
+            f"{arg_name} must contain exactly 5 comma-separated integers "
+            "for english,hindi,bengali,kannada,tamil"
+        )
+    try:
+        counts = [int(part) for part in parts]
+    except ValueError as exc:
+        raise ValueError(f"{arg_name} must contain only integers") from exc
+    if any(count < 0 for count in counts):
+        raise ValueError(f"{arg_name} values must be >= 0")
+    return counts
+
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+
+def main() -> None:
+    args = parse_args()
+    setup_logger(args.log_level)
+
+    # Optional dataset-path override (applies class-wide to MMLUPro).
+    if args.dataset_path:
+        MMLUPro.LOCAL_DATASET_PATH = Path(args.dataset_path).resolve()
+        LOGGER.info("Overrode MMLUPro.LOCAL_DATASET_PATH = %s",
+                    MMLUPro.LOCAL_DATASET_PATH)
+
+    train_samples_per_language = _parse_num_samples(args.num_samples, "--num_samples")
+    val_samples_per_language = _parse_num_samples(args.val_num_samples, "--val_num_samples")
+    LOGGER.info(
+        "Requested TRAIN samples per language (pre-oversample): %s",
+        dict(zip(LANGUAGES, train_samples_per_language)),
+    )
+    LOGGER.info(
+        "Requested VAL samples per language: %s",
+        dict(zip(LANGUAGES, val_samples_per_language)),
+    )
+
+    val_enabled = sum(val_samples_per_language) > 0
+    if val_enabled and args.val_output_file is None:
+        default_val = Path(args.output_file)
+        # Turn e.g. train.jsonl -> train.val.jsonl
+        args.val_output_file = str(
+            default_val.with_suffix("").with_suffix(".val.jsonl")
+            if default_val.suffix == ".jsonl"
+            else default_val.with_name(default_val.name + ".val.jsonl")
+        )
+        LOGGER.info("val_output_file not provided; defaulting to %s",
+                    args.val_output_file)
+
+    # Only oversample TRAIN when we'll actually be dropping records.
+    if args.filter_mode == "keep_correct" and args.oversample_factor > 1.0:
+        train_draw_counts = [
+            int(round(c * args.oversample_factor)) for c in train_samples_per_language
+        ]
+    else:
+        train_draw_counts = list(train_samples_per_language)
+    LOGGER.info(
+        "TRAIN draw counts (post-oversample): %s",
+        dict(zip(LANGUAGES, train_draw_counts)),
+    )
+
+    train_output_path = Path(args.output_file)
+    train_output_path.parent.mkdir(parents=True, exist_ok=True)
+    val_output_path = Path(args.val_output_file) if val_enabled else None
+    if val_output_path is not None:
+        val_output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # --- Sample train + val (val carved out first so no overlap) ---
+    train_sampled, val_sampled = sample_datasets_with_val(
+        train_samples_per_language=train_draw_counts,
+        val_samples_per_language=val_samples_per_language,
+        seed=args.seed,
+        subject_alpha=args.subject_alpha,
+    )
+    LOGGER.info("Collected %d train rows and %d val rows",
+                len(train_sampled), len(val_sampled))
+    if len(train_sampled) == 0 and len(val_sampled) == 0:
+        raise RuntimeError("No samples collected; aborting")
+
+    # --- Load teacher once, reuse for both train and val ---
+    LOGGER.info("Loading teacher: %s", args.teacher_model)
+    teacher, tokenizer = load_vllm_llm(
+        model_id=args.teacher_model,
+        tensor_parallel_size=args.tensor_parallel_size,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+    )
+
+    # --- Generate train ---
+    train_written, train_seconds, train_stats = _generate_and_write(
+        rows_dataset=train_sampled,
+        teacher=teacher,
+        tokenizer=tokenizer,
+        output_path=train_output_path,
+        prompt_template=args.prompt_template,
+        max_new_tokens=args.max_new_tokens,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        filter_mode=args.filter_mode,
+        requested_per_language=train_samples_per_language,
+        label="train",
+    )
+    _write_stats_sidecar(
+        output_path=train_output_path,
+        args=args,
+        stats=train_stats,
+        gen_seconds=train_seconds,
+        written=train_written,
+        extra={"split": "train"},
+    )
+
+    # --- Generate val (reusing the same teacher) ---
+    if val_output_path is not None:
+        # For val we always keep every teacher generation so we can measure
+        # teacher accuracy honestly on val. Even if the user chose
+        # keep_correct for train, the val file uses keep_all.
+        val_written, val_seconds, val_stats = _generate_and_write(
+            rows_dataset=val_sampled,
+            teacher=teacher,
+            tokenizer=tokenizer,
+            output_path=val_output_path,
+            prompt_template=args.prompt_template,
+            max_new_tokens=args.max_new_tokens,
+            temperature=args.temperature,
+            top_p=args.top_p,
+            filter_mode="keep_all",
+            requested_per_language=val_samples_per_language,
+            label="val",
+        )
+        _write_stats_sidecar(
+            output_path=val_output_path,
+            args=args,
+            stats=val_stats,
+            gen_seconds=val_seconds,
+            written=val_written,
+            extra={"split": "val", "val_filter_mode": "keep_all"},
         )
 
 
