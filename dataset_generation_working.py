@@ -37,7 +37,6 @@ REASONING_BLOCK_RE = re.compile(
 
 MODES = ("probe", "generate")
 FILTER_MODES = ("keep_all", "keep_correct", "relabel")
-PROMPT_TEMPLATES = ("basic", "structured")
 
 # Val set (held out in probe mode, never touched in generate mode).
 DEFAULT_VAL_NUM_SAMPLES = "600,100,100,100,100"
@@ -111,8 +110,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top_p", type=float, default=1.0)
     parser.add_argument(
-        "--prompt_template", default="basic", choices=PROMPT_TEMPLATES,
-    )
+        "--prompt_template", default="1", )
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
 
@@ -186,9 +184,6 @@ def parse_generation(raw_text: str) -> dict[str, str]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Prompt templates
-# ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
 # Prompts templates
@@ -249,17 +244,15 @@ _UST_USER = (
     "{instruction}"
 )
 _PROMPTS: dict[str, tuple[str, str]] = {
-    "basic": (_BASIC_SYSTEM, _BASIC_USER),
-    "structured": (_STRUCTURED_SYSTEM, _STRUCTURED_USER),
-    "ust": (_UST_SYSTEM, _UST_USER),
+    "1": (_BASIC_SYSTEM, _BASIC_USER),
+    "2": (_STRUCTURED_SYSTEM, _STRUCTURED_USER),
+    "3": (_UST_SYSTEM, _UST_USER),
 }
-PROMPT_TEMPLATES = tuple(_PROMPTS)
-
 
 def format_teacher_prompt(
     instruction: str,
     language: str,
-    template_name: str = "basic",
+    template_name: str = "1",
 ) -> list[dict[str, str]]:
     del language  # reserved for future language-aware prompts
     try:
@@ -277,11 +270,10 @@ def format_teacher_prompt(
     template_name: str = "basic",
 ) -> list[dict[str, str]]:
     del language  # reserved for future language-aware prompts
-    if template_name == "basic":
-        system, user = _BASIC_SYSTEM, _BASIC_USER.format(instruction=instruction)
-    elif template_name == "structured":
-        system, user = _STRUCTURED_SYSTEM, _STRUCTURED_USER.format(instruction=instruction)
-    else:
+    system, user = _PROMPTS.get(template_name, (None, None))
+    user=user.format(instruction=instruction) if user else None
+
+    if system is None or user is None:
         raise ValueError(f"Unknown prompt_template {template_name!r}")
     return [
         {"role": "system", "content": system},
