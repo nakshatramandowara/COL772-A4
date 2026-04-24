@@ -93,7 +93,7 @@ def parse_args() -> argparse.Namespace:
         help="[probe] Path to save val JSONL (no teacher generations)",
     )
     parser.add_argument(
-        "--probe_output_file", default=None,
+        "--probe_output_file", default="held_out_validation.jsonl",
         help="[probe] Optional path to write ALL teacher generations "
              "(including incorrect ones) as JSONL for manual inspection. "
              "Useful for debugging prompts/system messages.",
@@ -523,7 +523,7 @@ def run_probe_mode(args: argparse.Namespace) -> None:
     finally:
         if probe_dump_fp is not None:
             probe_dump_fp.close()
-            
+
     # Save correct indices + metadata.
     indices_path = Path(args.correct_indices_file)
     indices_path.parent.mkdir(parents=True, exist_ok=True)
