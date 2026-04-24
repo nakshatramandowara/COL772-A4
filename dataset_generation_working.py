@@ -191,7 +191,7 @@ def parse_generation(raw_text: str) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# Prompt templates
+# Prompts templates
 # ---------------------------------------------------------------------------
 
 _BASIC_SYSTEM = (
@@ -225,6 +225,52 @@ _STRUCTURED_USER = (
     "- Conciseness: Be logically rich but avoid any fluff to stay within token limits.\n\n"
     "Question:\n{instruction}"
 )
+_UST_SYSTEM = (
+    "You are a versatile and rigorous expert tutor specializing in multilingual "
+    "problem solving. You anchor your reasoning in English while faithfully "
+    "preserving the content of questions posed in any language."
+)
+_UST_USER = (
+    "Solve this multiple-choice question using a three-stage process inside "
+    "<reasoning>...</reasoning> tags.\n"
+    "STAGE 1 — UNDERSTAND: Restate the question and every option in English. "
+    "Preserve numbers, units, formulas, variable names, option letters, and "
+    "proper nouns exactly as given. If a term has no standard English equivalent, "
+    "keep the original and add a short gloss in parentheses.\n"
+    "STAGE 2 — SOLVE: Derive the answer step-by-step in English. Every inferential "
+    "step must be explicit. No logical leaps.\n"
+    "RULES:\n"
+    "1. FIDELITY: Stage 1 must not add, drop, or reinterpret content. If the question "
+    "is already in English, restate it verbatim.\n"
+    "2. LANGUAGE: All reasoning is in English; proper nouns may stay in the original script.\n"
+    "3. DENSITY: No conversational filler. Start immediately with Stage 1 to prevent truncation.\n"
+    "4. SIMPLICITY: Use plain English.\n"
+    "Then on the final line, output exactly: #### ANSWER: [LETTER]\n\n"
+    "{instruction}"
+)
+_PROMPTS: dict[str, tuple[str, str]] = {
+    "basic": (_BASIC_SYSTEM, _BASIC_USER),
+    "structured": (_STRUCTURED_SYSTEM, _STRUCTURED_USER),
+    "ust": (_UST_SYSTEM, _UST_USER),
+}
+PROMPT_TEMPLATES = tuple(_PROMPTS)
+
+
+def format_teacher_prompt(
+    instruction: str,
+    language: str,
+    template_name: str = "basic",
+) -> list[dict[str, str]]:
+    del language  # reserved for future language-aware prompts
+    try:
+        system, user = _PROMPTS[template_name]
+    except KeyError as exc:
+        raise ValueError(f"Unknown prompt_template {template_name!r}") from exc
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user.format(instruction=instruction)},
+    ]
+
 def format_teacher_prompt(
     instruction: str,
     language: str,
