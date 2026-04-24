@@ -101,7 +101,7 @@ def parse_args() -> argparse.Namespace:
     )
 
     # Shared: generation
-    parser.add_argument("--max_new_tokens", type=int, default=1024)
+    parser.add_argument("--max_new_tokens", type=int, default=2048)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top_p", type=float, default=1.0)
     parser.add_argument(
@@ -186,35 +186,41 @@ def parse_generation(raw_text: str) -> dict[str, str]:
 # Prompt templates
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Prompt templates
+# ---------------------------------------------------------------------------
+
 _BASIC_SYSTEM = (
-    "You are an expert tutor who solves multiple-choice questions carefully. "
-    "Always think step by step before answering."
+    "You are a versatile and rigorous expert tutor. You provide logically complete, "
+    "dense solutions across all academic disciplines, from STEM to Humanities."
 )
 _BASIC_USER = (
-    "Answer the following multiple choice question.\n"
-    "First, show your full reasoning inside <reasoning>...</reasoning> tags. "
-    "Then on the final line, output exactly: #### ANSWER: [LETTER]\n"
-    "where [LETTER] is the single capital letter of the correct option.\n\n"
+    "Analyze and solve this multiple-choice question step-by-step.\n"
+    "First, provide your complete reasoning inside <reasoning>...</reasoning> tags.\n"
+    "RULES:\n"
+    "1. LANGUAGE: Write reasoning ENTIRELY in English though you can retain original language proper nouns for clarity.\n"
+    "2. RIGOR: Provide a logical derivation. No logical leaps are allowed.\n"
+    "3. DENSITY: Avoid all conversational filler or pleasantries. Start immediately with the analysis to prevent truncation.\n"
+    "4. Simplicity: Try to use simpler english.\n"
+    "Then on the final line, output exactly: #### ANSWER: [LETTER]\n\n"
     "{instruction}"
 )
 _STRUCTURED_SYSTEM = (
-    "You are an expert tutor who solves multiple-choice questions carefully. "
-    "You must follow the output format exactly."
+    "You are an expert tutor. You specialize in providing high-signal, logically "
+    "complete reasoning that is easy for a student to follow and learn from."
 )
 _STRUCTURED_USER = (
-    "Answer the following multiple choice question using this exact format:\n"
+    "Provide a rigorous solution to this multiple-choice question using this format:\n"
     "<reasoning>\n"
-    "Your step-by-step reasoning here. Consider each option if helpful.\n"
+    "Your Step-by-step path to the solution\n"
     "</reasoning>\n"
     "#### ANSWER: [LETTER]\n\n"
-    "Rules:\n"
-    "- [LETTER] must be a single capital letter matching one of the options.\n"
-    "- The `#### ANSWER:` line must be the very last line of your response.\n"
-    "- Do not output anything after the answer line.\n\n"
+    "Constraints:\n"
+    "- Reasoning MUST be in English except proper nouns can be kept in the original language.\n"
+    "- Logical Completeness: Every step required to reach the answer must be explicit.\n"
+    "- Conciseness: Be logically rich but avoid any fluff to stay within token limits.\n\n"
     "Question:\n{instruction}"
 )
-
-
 def format_teacher_prompt(
     instruction: str,
     language: str,
