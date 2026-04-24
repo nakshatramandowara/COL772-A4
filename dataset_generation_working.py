@@ -129,19 +129,11 @@ def parse_args() -> argparse.Namespace:
     )
 
     args = parser.parse_args()
-    _validate_mode_args(args)
+    if args.mode == "generate" and not (args.num_samples and args.output_file):
+        parser.error("generate mode requires --num_samples and --output_file")
+    if args.mode == "probe" and not args.val_output_file:
+        parser.error("probe mode requires --val_output_file")
     return args
-
-
-def _validate_mode_args(args: argparse.Namespace) -> None:
-    if args.mode == "generate":
-        if not args.num_samples:
-            raise ValueError("generate mode requires --num_samples")
-        if not args.output_file:
-            raise ValueError("generate mode requires --output_file")
-    elif args.mode == "probe":
-        if not args.val_output_file:
-            raise ValueError("probe mode requires --val_output_file")
 
 
 def setup_logger(level: str) -> None:
@@ -240,56 +232,36 @@ def format_teacher_prompt(
         {"role": "user", "content": user},
     ]
 
-
 # ---------------------------------------------------------------------------
 # Filtering (generate-mode only)
 # ---------------------------------------------------------------------------
 
-def _relabel_teacher_generation(raw: str, gold: str) -> str:
-    m = ANSWER_RE.search(raw)
-    prefix = raw[: m.start()].rstrip() if m else raw.rstrip()
-    return f"{prefix}\n#### ANSWER: {gold}"
-
-
 def apply_filter(record: dict[str, Any], mode: str) -> dict[str, Any] | None:
     gold = (record.get("gold_answer") or "").upper()
-    predicted = (record.get("final_answer") or "").upper()
+    pred = (record.get("final_answer") or "").upper()
 
     if mode == "keep_all":
         return record
-    if mode == "keep_correct":
-        if not gold or not predicted or predicted != gold:
-            return None
+    if mode == "keep_correct" and gold and pred == gold:
         return record
-    if mode == "relabel":
-        if not gold:
-            return None
-        new_record = dict(record)
-        new_record["teacher_generation"] = _relabel_teacher_generation(
-            record.get("teacher_generation", ""), gold,
-        )
-        new_record["final_answer"] = gold
-        return new_record
-    raise ValueError(f"Unknown filter mode: {mode!r}")
-
+    if mode == "relabel" and gold:
+        raw = record.get("teacher_generation", "")
+        prefix = raw[:m.start()].rstrip() if (m := ANSWER_RE.search(raw)) else raw.rstrip()
+        return {
+            **record, 
+            "teacher_generation": f"{prefix}\n#### ANSWER: {gold}", 
+            "final_answer": gold
+        }
+    return None
 
 # ---------------------------------------------------------------------------
 # Pool loading & sampling
 # ---------------------------------------------------------------------------
 
 def _load_pool(lang: str) -> list[dict[str, Any]]:
-    """Load all rows for a language via MMLUPro, tagged with original index.
-
-    The index is the row's position in the language-filtered dataset as
-    returned by MMLUPro. This is stable across runs (JSONL read order is
-    deterministic), so it can be used as a row identifier in correct_indices.
-    """
-    mmlupro = MMLUPro(language=lang, logger=LOGGER)
-    unified = mmlupro.get_unified_dataset()
-    rows = unified.to_pandas().to_dict("records")
-    for idx, row in enumerate(rows):
-        row["_idx"] = idx
-    return rows
+    """Load all rows for a language via MMLUPro, tagged with original index."""
+    df = MMLUPro(language=lang, logger=LOGGER).get_unified_dataset().to_pandas()
+    return [{**row, "_idx": i} for i, row in enumerate(df.to_dict("records"))]
 
 
 def _carve_val_indices(
@@ -333,34 +305,24 @@ def _stratified_sample(
     weights = counts.astype(float) ** subject_alpha
     float_targets = weights / weights.sum() * target
     int_targets = float_targets.astype(int)
-    remainder = target - int_targets.sum()
-    if remainder > 0:
-        fracs = float_targets - int_targets
-        top = fracs.nlargest(remainder).index
-        int_targets.loc[top] += 1
+    # 1. Distribute remainder
+    if remainder := target - int_targets.sum():#walrus operator takes care of the case where remainder=0
+        int_targets.loc[(float_targets - int_targets).nlargest(remainder).index] += 1
 
     seed = rng.randint(0, 2**31)
-    parts, leftover = [], []
-    for subj, group in df.groupby("subject"):
-        t = int(int_targets.get(subj, 0))
-        take = min(t, len(group))
-        shuffled = group.sample(frac=1, random_state=seed)
-        parts.append(shuffled.iloc[:take])
-        if take < len(shuffled):
-            leftover.append(shuffled.iloc[take:])
-        seed += 1
+    
+    # 2. Sample per subject up to the target amount
+    chosen = df.groupby("subject", group_keys=False).apply(
+        lambda g: g.sample(min(int_targets.get(g.name, 0), len(g)), random_state=seed)
+    )
+    
+    # 3. Fill deficit with leftovers if needed
+    if (deficit := target - len(chosen)) > 0:
+        leftovers = df.drop(chosen.index)
+        chosen = pd.concat([chosen, leftovers.sample(deficit, random_state=seed)])
 
-    chosen = pd.concat(parts)
-    deficit = target - len(chosen)
-    if deficit > 0 and leftover:
-        pool = pd.concat(leftover).sample(
-            frac=1, random_state=rng.randint(0, 2**31)
-        )
-        chosen = pd.concat([chosen, pool.iloc[:deficit]])
-
-    return chosen.sample(
-        frac=1, random_state=rng.randint(0, 2**31)
-    ).to_dict("records")
+    return chosen.sample(frac=1, random_state=seed).to_dict("records")
+   
 
 
 # ---------------------------------------------------------------------------
