@@ -107,7 +107,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--prompt_template", default="basic", choices=PROMPT_TEMPLATES,
     )
-    parser.add_argument("--gpu_memory_utilization", type=float, default=0.6)
+    parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
 
     # Shared: filtering (generate mode only; probe is always keep_all internally)
