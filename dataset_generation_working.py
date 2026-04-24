@@ -226,21 +226,15 @@ _UST_SYSTEM = (
     "preserving the content of questions posed in any language."
 )
 _UST_USER = (
-    "Solve this multiple-choice question using a three-stage process inside "
-    "<reasoning>...</reasoning> tags.\n"
-    "STAGE 1 — UNDERSTAND: Restate the question and every option in English. "
-    "Preserve numbers, units, formulas, variable names, option letters, and "
-    "proper nouns exactly as given. If a term has no standard English equivalent, "
-    "keep the original and add a short gloss in parentheses.\n"
-    "STAGE 2 — SOLVE: Derive the answer step-by-step in English. Every inferential "
-    "step must be explicit. No logical leaps.\n"
-    "RULES:\n"
-    "1. FIDELITY: Stage 1 must not add, drop, or reinterpret content. If the question "
-    "is already in English, restate it verbatim.\n"
-    "2. LANGUAGE: All reasoning is in English; proper nouns may stay in the original script.\n"
-    "3. DENSITY: No conversational filler. Start immediately with Stage 1 to prevent truncation.\n"
-    "4. SIMPLICITY: Use plain English.\n"
-    "Then on the final line, output exactly: #### ANSWER: [LETTER]\n\n"
+    "Solve this multiple-choice question in three stages inside <reasoning>...</reasoning>:\n"
+    "STAGE 1 — UNDERSTAND: In 1-2 sentences, restate ONLY the question stem in English. "
+    "Do NOT list the options; they are already given. Preserve numbers, units, formulas, "
+    "and proper nouns exactly. If the question is already in English, write 'Question is in English.'\n"
+    "STAGE 2 — SOLVE: Derive the answer step-by-step in English. Cite only the options "
+    "you actually need to discuss — do not enumerate every wrong option unless elimination "
+    "is genuinely the fastest path.\n"
+    "Then on the final line output exactly: #### ANSWER: [LETTER]\n\n"
+    "Rules: English reasoning, no filler, no preamble.\n\n"
     "{instruction}"
 )
 _PROMPTS: dict[str, tuple[str, str]] = {
@@ -521,11 +515,15 @@ def run_probe_mode(args: argparse.Namespace) -> None:
 
     # Optional: open raw-outputs dump for debugging teacher behavior.
     probe_dump_fp = None
+    probe_pretty_fp = None
     if args.probe_output_file:
         probe_dump_path = Path(args.probe_output_file)
         probe_dump_path.parent.mkdir(parents=True, exist_ok=True)
         probe_dump_fp = probe_dump_path.open("w", encoding="utf-8")
-        LOGGER.info("Dumping all probe outputs to %s", probe_dump_path)
+        probe_pretty_path = probe_dump_path.with_suffix(".txt")
+        probe_pretty_fp = probe_pretty_path.open("w", encoding="utf-8")
+        LOGGER.info("Dumping probe outputs to %s and %s",
+                    probe_dump_path, probe_pretty_path)
 
     try:
         for row, gen in zip(probe_rows_all, generations):
@@ -556,10 +554,27 @@ def run_probe_mode(args: argparse.Namespace) -> None:
                     "reasoning": parsed["reasoning"],
                     "raw_generation": parsed["raw_generation"],
                 }, ensure_ascii=False) + "\n")
+
+            if probe_pretty_fp is not None:
+                letters = "ABCDEFGHIJ"
+                opts_fmt = "\n".join(
+                    f"  ({letters[i]}) {opt}" for i, opt in enumerate(row["options"])
+                )
+                marker = "✓" if is_correct else "✗"
+                probe_pretty_fp.write(
+                    f"{'='*80}\n"
+                    f"[{lang} | {row.get('subject', '?')}] idx={row['_idx']}  {marker}\n"
+                    f"{'='*80}\n"
+                    f"QUESTION:\n{row['question']}\n\n"
+                    f"OPTIONS:\n{opts_fmt}\n\n"
+                    f"GOLD: {gold}    PREDICTED: {parsed['final_answer'] or '(none)'}\n\n"
+                    f"REASONING:\n{parsed['reasoning'] or '(empty)'}\n\n"
+                )
     finally:
         if probe_dump_fp is not None:
             probe_dump_fp.close()
-
+        if probe_pretty_fp is not None:
+            probe_pretty_fp.close()
     # Save correct indices + metadata.
     indices_path = Path(args.correct_indices_file)
     indices_path.parent.mkdir(parents=True, exist_ok=True)
