@@ -627,6 +627,7 @@ def main() -> None:
         model_id=args.teacher_model,
         tensor_parallel_size=args.tensor_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
+        enforce_eager = True
     )
 
     # --- Generate train ---
