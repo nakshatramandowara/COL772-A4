@@ -60,12 +60,12 @@ def parse_args() -> argparse.Namespace:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--mode", choices=MODES, required=True)
+    parser.add_argument("--mode", choices=MODES, default="probe")
 
     # Always required
     parser.add_argument("--teacher_model", default="Qwen/Qwen2.5-7B-Instruct")
     parser.add_argument(
-        "--correct_indices_file", required=True,
+        "--correct_indices_file", default="correct_indices.json",
         help="probe: written here; generate: read from here",
     )
 
@@ -77,7 +77,7 @@ def parse_args() -> argparse.Namespace:
              "probe; if omitted, probes the entire non-val pool.",
     )
     parser.add_argument(
-        "--output_file", default=None,
+        "--output_file", default="train.jsonl",
         help="[generate] Path to save train JSONL",
     )
 
@@ -89,12 +89,12 @@ def parse_args() -> argparse.Namespace:
              "never probed nor trained on.",
     )
     parser.add_argument(
-        "--val_output_file", default=None,
+        "--val_output_file", default="val.jsonl",
         help="[probe] Path to save val JSONL (no teacher generations)",
     )
     parser.add_argument(
-        "--probe_output_file", default="held_out_validation.jsonl",
-        help="[probe] Optional path to write ALL teacher generations "
+        "--probe_output_file", default="probe_raw_outputs.jsonl",
+        help="[probe] Path to write ALL teacher generations "
              "(including incorrect ones) as JSONL for manual inspection. "
              "Useful for debugging prompts/system messages.",
     )
@@ -135,10 +135,8 @@ def parse_args() -> argparse.Namespace:
     )
 
     args = parser.parse_args()
-    if args.mode == "generate" and not (args.num_samples and args.output_file):
-        parser.error("generate mode requires --num_samples and --output_file")
-    if args.mode == "probe" and not args.val_output_file:
-        parser.error("probe mode requires --val_output_file")
+    if args.mode == "generate" and not args.num_samples:
+        parser.error("generate mode requires --num_samples")
     return args
 
 
