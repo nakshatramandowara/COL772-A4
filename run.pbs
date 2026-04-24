@@ -15,7 +15,7 @@ module load apps/apptainer/1.4.0
 
 # Teacher model is pre-staged under /models (mounted from the shared scratch)
 TEACHER_MODEL="/models/Qwen2.5-7B-Instruct"
-o
+
 # Run the dataset generation inside the vLLM container.
 apptainer run \
     --nv \
