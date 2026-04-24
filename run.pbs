@@ -1,0 +1,40 @@
+#!/bin/sh
+#PBS -N A4_sampling
+#PBS -P col772.mt1230101.course
+#PBS -q standard
+#PBS -l select=1:ncpus=4:ngpus=1:centos=skylake
+#PBS -l walltime=00:00:30
+#PBS -o dataset_gen.out
+#PBS -e dataset_gen.err
+#PBS -m bea
+#PBS -M mt1230101@iitd.ac.in
+
+cd $PBS_O_WORKDIR
+
+module load apps/apptainer/1.4.0
+
+# Teacher model is pre-staged under /models (mounted from the shared scratch)
+TEACHER_MODEL="/models/Qwen2.5-7B-Instruct"
+
+# Run the dataset generation inside the vLLM container.
+apptainer run \
+    --nv \
+    --bind $(pwd):/workspace \
+    --bind /scratch/scai/phd/aiz248311/col772/a4/models:/models \
+    /scratch/scai/phd/aiz248311/col772/a4/vllm126.sif \
+    bash -c "cd /workspace && \
+        python dataset_generation.py \
+            --teacher_model '$TEACHER_MODEL' \
+            --num_samples 4000,2000,2000,1000,1000 \
+            --output_file outputs/train.jsonl \
+            --val_output_file outputs/val.jsonl \
+            --val_num_samples 600,100,100,100,100 \
+            --filter_mode keep_correct \
+            --oversample_factor 1.5 \
+            --max_new_tokens 2048 \
+            --prompt_template structured \
+            --tensor_parallel_size 1\
+            --gpu_memory_utilization 0.85 \
+            --seed 42"
+
+echo "Done."
