@@ -29,17 +29,14 @@ LANGUAGE_NAMES = {
     "tamil": "tamil",
 }
 
-ANSWER_RE = re.compile(r"####\s*ANSWER\s*:\s*\(?\s*([A-J])", re.IGNORECASE)
-REASONING_BLOCK_RE = re.compile(
-    r"<reasoning>(.*?)</reasoning>",
-    re.IGNORECASE | re.DOTALL,
-)
+# Change the regex to handle both (A) and [A] formats
+ANSWER_RE = re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE)
 
 MODES = ("probe", "generate")
 FILTER_MODES = ("keep_all", "keep_correct", "relabel")
 
 # Val set (held out in probe mode, never touched in generate mode).
-DEFAULT_VAL_NUM_SAMPLES = "600,100,100,100,100"
+DEFAULT_VAL_NUM_SAMPLES = "400,100,100,100,100"
 # Hard cap on teacher inference budget for generate mode (Piazza clarification).
 DEFAULT_TEACHER_BUDGET = 10000
 
@@ -164,25 +161,29 @@ def _build_instruction(row: dict[str, Any]) -> str:
         options = list(options)
     return f"{row['question']}\n\n{_options_to_text(options)}"
 
-
 def parse_generation(raw_text: str) -> dict[str, str]:
     """Extract reasoning + final answer letter from a teacher generation."""
     reasoning = ""
-    m = REASONING_BLOCK_RE.search(raw_text)
-    if m:
-        reasoning = m.group(1).strip()
+    m_reasoning = re.compile(r"<reasoning>(.*?)</reasoning>",re.IGNORECASE | re.DOTALL,).search(raw_text)
+    m_answer = ANSWER_RE.search(raw_text)
+    
+    if m_reasoning:
+        reasoning = m_reasoning.group(1).strip()
+    elif m_answer:
+        # Fallback: If </reasoning> is missing, capture everything from <reasoning> to the answer
+        fallback_match = re.search(r"<reasoning>(.*?)(?=####\s*ANSWER)", raw_text, re.IGNORECASE | re.DOTALL)
+        if fallback_match:
+            reasoning = fallback_match.group(1).strip()
 
     final_answer = ""
-    m = ANSWER_RE.search(raw_text)
-    if m:
-        final_answer = m.group(1).upper()
+    if m_answer:
+        final_answer = m_answer.group(1).upper()
 
     return {
         "reasoning": reasoning,
         "final_answer": final_answer,
         "raw_generation": raw_text,
     }
-
 
 
 # ---------------------------------------------------------------------------
@@ -235,7 +236,8 @@ _UST_USER = (
     "No filler or pleasantries. "
     "Work through the options only if elimination is genuinely needed to reach the answer.\n"
     "</reasoning>\n"
-    "#### ANSWER: [LETTER]\n\n"
+    "Then on the final line,output exactly #### ANSWER: [LETTER]\n\n"
+    "Now let's solve this question:\n"
     "{instruction}"
 )
 _PROMPTS: dict[str, tuple[str, str]] = {
