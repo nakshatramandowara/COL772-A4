@@ -14,26 +14,6 @@ from utils import load_vllm_llm, prompt_vllm
 
 
 LOGGER = logging.getLogger(__name__)
-LANGUAGES = ["english", "hindi", "bengali", "kannada", "tamil"]
-LANGUAGE_LABELS = {
-    "english": "English",
-    "hindi": "Hindi",
-    "bengali": "Bengali",
-    "kannada": "Kannada",
-    "tamil": "Tamil",
-}
-ANSWER_TAG_RE = re.compile(r"####\s*ANSWER\s*:\s*([A-J])", re.IGNORECASE)
-LAST_LINE_LETTER_RE = re.compile(r"\b([A-J])\b", re.IGNORECASE)
-
-
-def setup_logger(level: str) -> None:
-    numeric_level = getattr(logging, level.upper(), logging.INFO)
-    logging.basicConfig(
-        level=numeric_level,
-        format="%(asctime)s | %(levelname)s | %(message)s",
-        force=True,
-    )
-
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
