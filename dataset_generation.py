@@ -10,10 +10,16 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from datasets import Dataset
-from utils import setup_logger,read_jsonl,LANGUAGE_LABELS,ANSWER_RE
+from utils import (
+    setup_logger,
+    LANGUAGES,
+    LANGUAGE_LABELS,
+    ANSWER_RE,
+    build_vllm_prompt,
+    load_vllm_llm,
+    prompt_vllm,
+)
 from data.mmlupro import MMLUPro
-from utils import build_vllm_prompt, load_vllm_llm, prompt_vllm
 
 
 LOGGER = logging.getLogger(__name__)
@@ -247,7 +253,7 @@ def format_teacher_prompt(
     except KeyError as exc:
         raise ValueError(f"Unknown prompt_template {template_name!r}") from exc
 
-    lang_name = LANGUAGE_NAMES.get(language, language or "").capitalize()
+    lang_name = LANGUAGE_LABELS.get(language, language or "").capitalize()
     subject_clean = _clean_subject(subject)
 
     # Stage-1 directive (only used by template "3", harmless to compute always)
@@ -601,7 +607,7 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         LOGGER.info(
             "  %s (%s): pool=%d val=%d probed=%d parsed_ok=%d "
             "correct=%d (%.1f%%)",
-            lang, LANGUAGE_NAMES[lang],
+            lang, LANGUAGE_LABELS[lang],
             s["pool_size"], s["val"], s["probed"],
             s["parsed_ok"], s["correct"], acc,
         )
@@ -745,7 +751,7 @@ def run_generate_mode(args: argparse.Namespace) -> None:
         LOGGER.info(
             "  %s (%s): req=%d drawn=%d parsed_ok=%d "
             "correct=%d (%.1f%%) written=%d",
-            lang, LANGUAGE_NAMES[lang],
+            lang, LANGUAGE_LABELS[lang],
             s["requested"], s["drawn"], s["parsed_ok"],
             s["correct"], acc, s["written"],
         )

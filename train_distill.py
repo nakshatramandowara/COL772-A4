@@ -18,8 +18,8 @@ from tqdm.auto import tqdm
 from transformers import AutoModelForCausalLM,AutoTokenizer,get_cosine_schedule_with_warmup
 from peft import LoraConfig, get_peft_model, TaskType
 
-from dataset_generation import (format_teacher_prompt,_build_instruction,ANSWER_RE,LANGUAGE_LABELS
-)
+from dataset_generation import format_teacher_prompt,_build_instruction
+from utils import ANSWER_RE,LANGUAGE_LABELS,read_jsonl
 
 
 LOGGER = logging.getLogger(__name__)
@@ -105,15 +105,6 @@ class TokenizedExample:
     labels: list[int]
     language: str
 
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    rows = []
-    with path.open("r", encoding="utf-8") as fp:
-        for line in fp:
-            line = line.strip()
-            if line:
-                rows.append(json.loads(line))
-    return rows
 
 
 class DistillDataset(Dataset):
@@ -411,8 +402,8 @@ def main() -> None:
     LOGGER.info("Val data:   %s", val_path)
     LOGGER.info("Output dir: %s", output_dir)
 
-    train_rows = _read_jsonl(train_path)
-    val_rows_full = _read_jsonl(val_path)
+    train_rows = read_jsonl(train_path)
+    val_rows_full = read_jsonl(val_path)
     LOGGER.info("Loaded %d train rows, %d val rows",
                 len(train_rows), len(val_rows_full))
 
