@@ -39,7 +39,7 @@ def parse_args() -> argparse.Namespace:
 
     # vLLM
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.9)
-    parser.add_argument("--tensor_parallel_size", type=int, default=1)
+    parser.add_argument("--tensor_parallel", type=int, default=1)
     parser.add_argument("--enforce_eager", action="store_true")
 
     parser.add_argument("--log_level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
