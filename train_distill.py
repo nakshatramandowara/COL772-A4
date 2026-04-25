@@ -19,7 +19,7 @@ from transformers import AutoModelForCausalLM,AutoTokenizer,get_cosine_schedule_
 from peft import LoraConfig, get_peft_model, TaskType
 
 from dataset_generation import format_teacher_prompt,_build_instruction
-from utils import ANSWER_RE,read_jsonl,setup_logger
+from utils import ANSWER_RE,read_jsonl,setup_logger,LANGUAGES
 
 
 LOGGER = logging.getLogger(__name__)
@@ -65,7 +65,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--warmup_ratio", type=float, default=0.03)
     parser.add_argument("--max_grad_norm", type=float, default=1.0)
     parser.add_argument("--max_length", type=int, default=2048)
-    parser.add_argument("--mask_prompt_tokens", action="store_true")
     parser.add_argument("--gradient_checkpointing", action="store_true")
 
     # Prompt template
@@ -106,7 +105,6 @@ class DistillDataset(Dataset):
         tokenizer,
         max_length: int,
         prompt_template: str,
-        mask_prompt_tokens: bool,
     ):
         self.tokenizer = tokenizer
         self.max_length = max_length
@@ -148,9 +146,9 @@ class DistillDataset(Dataset):
                 continue
 
             labels = list(full_ids)
-            if mask_prompt_tokens:
-                for i in range(len(prompt_ids)):
-                    labels[i] = -100
+            #masking prompt tokens, we dont need loss on that
+            for i in range(len(prompt_ids)):
+                labels[i] = -100
 
             self.examples.append(TokenizedExample(
                 input_ids=list(full_ids),
@@ -248,11 +246,16 @@ def stratified_val_subsample(
     by_lang: dict[str, list[dict[str, Any]]] = {}
     for row in val_rows:
         by_lang.setdefault(row.get("language", "?"), []).append(row)
-    n_langs = len(by_lang)
-    per_lang = target // n_langs
-    remainder = target - per_lang * n_langs
+
+    # Iterate in canonical order; only over langs actually present.
+    present = [lang for lang in LANGUAGES if lang in by_lang]
+    # Catch anything unexpected (e.g. "?" rows or a stray language) so it isn't silently dropped.
+    extras = sorted(set(by_lang) - set(present))
+    ordered = present + extras
+
+    per_lang, remainder = divmod(target, len(ordered))
     chosen = []
-    for i, lang in enumerate(sorted(by_lang.keys())):
+    for i, lang in enumerate(ordered):
         bucket = by_lang[lang]
         n = min(per_lang + (1 if i < remainder else 0), len(bucket))
         chosen.extend(rng.sample(bucket, n))
@@ -462,7 +465,6 @@ def main() -> None:
         tokenizer=tokenizer,
         max_length=args.max_length,
         prompt_template=args.prompt_template,
-        mask_prompt_tokens=args.mask_prompt_tokens,
     )
 
     collator = make_collator(tokenizer.pad_token_id)
