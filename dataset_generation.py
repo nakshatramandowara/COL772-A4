@@ -267,7 +267,7 @@ def format_teacher_prompt(
         )
 
     # Optional clauses for the opener; empty strings collapse cleanly.
-    lang_clause = f" in {lang_name}" if language =="en" else ""
+    lang_clause = f" in {lang_name}" if language !="en" else ""
     subject_clause = f" related to subject {subject_clean}" if subject_clean else ""
 
     user_formatted = user.format(

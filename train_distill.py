@@ -19,7 +19,7 @@ from transformers import AutoModelForCausalLM,AutoTokenizer,get_cosine_schedule_
 from peft import LoraConfig, get_peft_model, TaskType
 
 from dataset_generation import format_teacher_prompt,_build_instruction
-from utils import ANSWER_RE,LANGUAGE_LABELS,read_jsonl
+from utils import ANSWER_RE,read_jsonl,setup_logger
 
 
 LOGGER = logging.getLogger(__name__)
@@ -39,15 +39,7 @@ LORA_CONFIG = {
 
 # ---------------------------------------------------------------------------
 # Setup
-# ---------------------------------------------------------------------------
-
-def setup_logger(level: str) -> None:
-    logging.basicConfig(
-        level=getattr(logging, level.upper()),
-        format="%(asctime)s | %(levelname)s | %(message)s",
-        force=True,
-    )
-
+# ----------------------------------------------------------------
 
 def set_seed(seed: int) -> None:
     random.seed(seed)
@@ -278,6 +270,8 @@ def evaluate_val_accuracy(
     batch_size: int = 4,
 ) -> dict[str, Any]:
     model.eval()
+    saved_use_cache = model.config.use_cache
+    model.config.use_cache = True
     saved_padding_side = tokenizer.padding_side
     tokenizer.padding_side = "left"
 
@@ -336,6 +330,7 @@ def evaluate_val_accuracy(
                 correct_per_lang[lang] = correct_per_lang.get(lang, 0) + 1
 
     tokenizer.padding_side = saved_padding_side
+    model.config.use_cache = saved_use_cache
     model.train()
 
     per_lang = {
@@ -455,6 +450,9 @@ def main() -> None:
         target_modules=target_modules,
     )
     model = get_peft_model(model, peft_cfg)
+    for p in model.parameters():
+        if p.requires_grad:
+            p.data = p.data.float()
     model.print_trainable_parameters()
     model.cuda()
 
