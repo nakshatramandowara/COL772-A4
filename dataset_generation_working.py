@@ -221,22 +221,21 @@ _STRUCTURED_USER = (
     "Question:\n{instruction}"
 )
 _UST_SYSTEM = (
-    "You are a versatile and rigorous expert tutor specializing in multilingual "
-    "problem solving. You anchor your reasoning in English while faithfully "
-    "preserving the content of questions posed in any language."
+    "You are a rigorous expert tutor. Your solutions have no skipped steps, "
+    "and your reasoning is clear, compact, and easy for anyone to follow."
 )
 _UST_USER = (
-    "Solve this multiple-choice question in 2 stages using this format:\n"
+    "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
+    "You have to follow this exact format to solve it:\n"
     "<reasoning>\n"
-    "STAGE 1 — UNDERSTAND: In 1-2 sentences, restate ONLY the question stem in English. "
-    "Do NOT list the options; they are already given. Preserve numbers, units, formulas, "
-    "and proper nouns exactly as in the original lnaguage. If the question is already in English, write 'Question is in English.'\n"
-    "STAGE 2 — SOLVE: Derive the answer step-by-step in English. Don't skip any steps. Use Simple English. Cite only the options "
-    "you actually need to discuss — enumerate every option if elimination is genuinely the fastest path.\n"
+    "STAGE 1 — UNDERSTAND: {stage1_directive} "
+    "Preserve numbers, units, formulas, and proper nouns exactly.\n"
+    "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
+    "short sentences, common vocabulary, and every implicit step made explicit. "
+    "No filler or pleasantries. "
+    "Work through the options only if elimination is genuinely needed to reach the answer.\n"
     "</reasoning>\n"
-    "ANSWER: On the final line, output exactly: #### ANSWER: [LETTER]\n\n"
-   
-    "Rules: English reasoning, no filler, no preamble and wrap stages 1 and 2 in <reasoning>...</reasoning> tags\n\n"
+    "#### ANSWER: [LETTER]\n\n"
     "{instruction}"
 )
 _PROMPTS: dict[str, tuple[str, str]] = {
@@ -245,40 +244,55 @@ _PROMPTS: dict[str, tuple[str, str]] = {
     "3": (_UST_SYSTEM, _UST_USER),
 }
 
+
+def _clean_subject(raw: str) -> str:
+    if not raw or raw == "__unknown__":
+        return ""
+    cleaned = raw.split("-", 1)[-1] if "-" in raw else raw
+    return cleaned.replace("_", " ").strip()
+
+
 def format_teacher_prompt(
     instruction: str,
     language: str,
+    subject: str = "",
     template_name: str = "1",
 ) -> list[dict[str, str]]:
-    del language  # reserved for future language-aware prompts
     try:
         system, user = _PROMPTS[template_name]
     except KeyError as exc:
         raise ValueError(f"Unknown prompt_template {template_name!r}") from exc
+
+    lang_name = LANGUAGE_NAMES.get(language, language or "").capitalize()
+    subject_clean = _clean_subject(subject)
+
+    # Stage-1 directive (only used by template "3", harmless to compute always)
+    if language == "en":
+        stage1_directive = (
+            "Restate what the problem is asking, in your own words."
+        )
+    else:
+        stage1_directive = (
+            f"Translate the problem from {lang_name} to English, "
+            "then restate what it is asking in your own words."
+        )
+
+    # Optional clauses for the opener; empty strings collapse cleanly.
+    lang_clause = f" in {lang_name}" if lang_name else ""
+    subject_clause = f" related to subject {subject_clean}" if subject_clean else ""
+
+    user_formatted = user.format(
+        instruction=instruction,
+        lang_clause=lang_clause,
+        subject_clause=subject_clause,
+        stage1_directive=stage1_directive,
+    )
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": user.format(instruction=instruction)},
+        {"role": "user", "content": user_formatted},
     ]
 
-def format_teacher_prompt(
-    instruction: str,
-    language: str,
-    template_name: str = "basic",
-) -> list[dict[str, str]]:
-    del language  # reserved for future language-aware prompts
-    system, user = _PROMPTS.get(template_name, (None, None))
-    user=user.format(instruction=instruction) if user else None
-
-    if system is None or user is None:
-        raise ValueError(f"Unknown prompt_template {template_name!r}")
-    return [
-        {"role": "system", "content": system},
-        {"role": "user", "content": user},
-    ]
-
-# ---------------------------------------------------------------------------
 # Filtering (generate-mode only)
-# ---------------------------------------------------------------------------
 
 def apply_filter(record: dict[str, Any], mode: str) -> dict[str, Any] | None:
     gold = (record.get("gold_answer") or "").upper()
@@ -395,6 +409,7 @@ def _run_teacher(
             instruction=instruction,
             language=row.get("language", ""),
             template_name=prompt_template,
+            subject=row.get("subject", "") or "",
         ))
         instructions.append(instruction)
 
