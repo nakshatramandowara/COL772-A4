@@ -738,7 +738,7 @@ def run_generate_mode(args: argparse.Namespace) -> None:
         model_id=args.teacher_model,
         tensor_parallel_size=args.tensor_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
-        enforce_eager=True,
+        enforce_eager=args.enforce_eager,
     )
     instructions, prompt_strings, generations = _run_teacher(
         rows=sampled_all,
