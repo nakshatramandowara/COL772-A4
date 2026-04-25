@@ -11,26 +11,15 @@ from typing import Any
 
 import pandas as pd
 from datasets import Dataset
-
+from utils import setup_logger,read_jsonl,LANGUAGE_LABELS,ANSWER_RE
 from data.mmlupro import MMLUPro
 from utils import build_vllm_prompt, load_vllm_llm, prompt_vllm
 
 
 LOGGER = logging.getLogger(__name__)
 
-# Canonical language keys as defined by MMLUPro.LANGUAGE_ALIASES.
-# English is 'en'; others are full names. Order matches --num_samples.
-LANGUAGES = ["en", "hindi", "bengali", "kannada", "tamil"]
-LANGUAGE_NAMES = {
-    "en": "english",
-    "hindi": "hindi",
-    "bengali": "bengali",
-    "kannada": "kannada",
-    "tamil": "tamil",
-}
 
 # Change the regex to handle both (A) and [A] formats
-ANSWER_RE = re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE)
 
 MODES = ("probe", "generate")
 FILTER_MODES = ("keep_all", "keep_correct", "relabel")
@@ -135,14 +124,6 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def setup_logger(level: str) -> None:
-    numeric_level = getattr(logging, level.upper(), logging.INFO)
-    logging.basicConfig(
-        level=numeric_level,
-        format="%(asctime)s | %(levelname)s | %(message)s",
-        force=True,
-    )
-
 
 # ---------------------------------------------------------------------------
 # Helpers: formatting & parsing
@@ -237,7 +218,7 @@ _UST_USER = (
     "No filler or pleasantries. "
     "Work through the options only if elimination is needed to reach the answer.\n"
     "</reasoning>\n"
-    "At last,output exactly this - #### ANSWER: [LETTER]\n\n"
+    "Finally, output exactly this — #### ANSWER: [LETTER]\n\n"
     "Now let's solve this question:\n"
     "{instruction}"
 )

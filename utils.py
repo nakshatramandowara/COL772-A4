@@ -1,6 +1,12 @@
 from __future__ import annotations
 from typing import Iterable
+
+import re
 from vllm import LLM, SamplingParams
+
+
+import json, logging
+from pathlib import Path
 
 MMLU_TEMPLATE = '''Answer the following multiple choice question. The last line of your response should be of the following format: '#### ANSWER: [LETTER]' (without quotes) where [LETTER] is one of {letters}. Think step by step before answering.
 
@@ -60,3 +66,28 @@ def prompt_vllm(
     )
     outputs = llm.generate(prompts, sampling_params, use_tqdm=use_tqdm)
     return [output.outputs[0].text if output.outputs else '' for output in outputs]
+
+
+LANGUAGES = ["en", "hindi", "bengali", "kannada", "tamil"]
+LANGUAGE_LABELS = {
+    "en": "English",
+    "hindi": "Hindi",
+    "bengali": "Bengali",
+    "kannada": "Kannada",
+    "tamil": "Tamil",
+}
+def setup_logger(level: str) -> None:
+    logging.basicConfig(
+        level=getattr(logging, level.upper()),
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        force=True,
+    )
+ANSWER_RE = re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE)
+
+def read_jsonl(path: Path) -> list[dict]:
+    with Path(path).open("r", encoding="utf-8") as fp:
+        return [json.loads(line) for line in fp if line.strip()]
+
+
+
+
