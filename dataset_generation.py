@@ -35,7 +35,22 @@ DEFAULT_VAL_NUM_SAMPLES = "400,100,100,100,100"
 # Hard cap on teacher inference budget for generate mode (Piazza clarification).
 DEFAULT_TEACHER_BUDGET = 10000
 
+from collections import Counter
 
+def majority_vote(parsed_outputs: list[dict]) -> dict:
+    """Takes a list of parsed generations and returns the one that aligns with the majority vote."""
+    answers = [out["final_answer"] for out in parsed_outputs if out["final_answer"]]
+    
+    if not answers:
+        return parsed_outputs[0] # Fallback if all failed to parse
+        
+    most_common_ans = Counter(answers).most_common(1)[0][0]
+    
+    for out in parsed_outputs:
+        if out["final_answer"] == most_common_ans:
+            return out
+            
+    return parsed_outputs[0]
 # ---------------------------------------------------------------------------
 # Args
 # ---------------------------------------------------------------------------
@@ -59,7 +74,7 @@ def parse_args() -> argparse.Namespace:
         "--correct_indices_file", default="correct_indices.json",
         help="probe: written here; generate: read from here",
     )
-
+    parser.add_argument("--enforce_eager", action="store_true", help="Enforce eager generation mode in vLLM (no async dispatch).")
     parser.add_argument(
         "--num_samples", type=str, default=None,
         help="[generate] TRAIN counts for en,hi,bn,kn,ta. "
@@ -71,6 +86,7 @@ def parse_args() -> argparse.Namespace:
         "--output_file", default="train.jsonl",
         help="[generate] Path to save train JSONL",
     )
+    parser.add_argument("--n", default=1, type=int, help="best of n sampling with majority voting for probe",)
 
     # Probe-mode only
     parser.add_argument(
@@ -100,9 +116,9 @@ def parse_args() -> argparse.Namespace:
     # Shared: generation
     parser.add_argument("--max_new_tokens", type=int, default=1536)
     parser.add_argument("--temperature", type=float, default=0.0)
-    parser.add_argument("--top_p", type=float, default=1.0)
+    parser.add_argument("--top_p", type=float, default=0.9)
     parser.add_argument(
-        "--prompt_template", default="1", )
+        "--prompt_template", default="3", )
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
 
@@ -385,6 +401,7 @@ def _run_teacher(
     temperature: float,
     top_p: float,
     label: str,
+    n: int = 1
 ) -> tuple[list[str], list[str], list[str]]:
     """Build prompts, generate. Returns (instructions, prompt_strs, generations)."""
     if not rows:
@@ -416,6 +433,7 @@ def _run_teacher(
         max_new_tokens=max_new_tokens,
         temperature=temperature,
         top_p=top_p,
+            n=n,
     )
     LOGGER.info("[%s] Teacher generation finished in %.1fs",
                 label, time.time() - t0)
@@ -425,13 +443,36 @@ def _run_teacher(
 # ---------------------------------------------------------------------------
 # Probe mode
 # ---------------------------------------------------------------------------
-
 def run_probe_mode(args: argparse.Namespace) -> None:
     val_counts = _parse_num_samples(args.val_num_samples, "--val_num_samples")
     LOGGER.info("Probe mode. Val counts: %s",
                 dict(zip(LANGUAGES, val_counts)))
 
     rng = random.Random(args.seed)
+
+    # Resume: if correct_indices.json already exists, load previously-correct
+    # indices and skip them in this run. Final output merges old + new.
+    # Indices are always in the original full-pool index space.
+    indices_path = Path(args.correct_indices_file)
+    prev_correct_by_lang: dict[str, set[int]] = {lang: set() for lang in LANGUAGES}
+    prev_val_indices_by_lang: dict[str, list[int]] | None = None
+    if indices_path.exists():
+        with indices_path.open("r", encoding="utf-8") as fp:
+            prev_payload = json.load(fp)
+        for lang, idxs in (prev_payload.get("correct_indices") or {}).items():
+            if lang in prev_correct_by_lang:
+                prev_correct_by_lang[lang] = set(idxs)
+        prev_val_indices_by_lang = prev_payload.get("val_indices") or None
+        LOGGER.info(
+            "Resume: loaded existing correct indices from %s: %s",
+            indices_path,
+            {lang: len(prev_correct_by_lang[lang]) for lang in LANGUAGES},
+        )
+        if prev_val_indices_by_lang:
+            LOGGER.info(
+                "Resume: reusing val_indices from existing file "
+                "(--val_num_samples ignored to keep val set stable)"
+            )
 
     val_rows_all: list[dict[str, Any]] = []
     probe_rows_all: list[dict[str, Any]] = []
@@ -452,26 +493,36 @@ def run_probe_mode(args: argparse.Namespace) -> None:
             val_indices_by_lang[lang] = []
             continue
 
-        val_set, non_val = _carve_val_indices(
-            pool_size=len(pool), val_target=val_target, rng=rng,
-        )
+        # Reuse prior val split if resuming, else carve a fresh one.
+        if prev_val_indices_by_lang is not None and lang in prev_val_indices_by_lang:
+            val_set = set(prev_val_indices_by_lang[lang])
+            non_val = [i for i in range(len(pool)) if i not in val_set]
+        else:
+            val_set, non_val = _carve_val_indices(
+                pool_size=len(pool), val_target=val_target, rng=rng,
+            )
         val_indices_by_lang[lang] = sorted(val_set)
 
-        # Apply optional probe cap: sample deterministically from non_val.
-        probe_non_val = non_val
+        # Skip indices already known correct from a previous probe run.
+        skip_set = prev_correct_by_lang[lang]
+        unprobed = [i for i in non_val if i not in skip_set]
+
+        # Apply optional probe cap: sample deterministically from unprobed.
+        probe_non_val = unprobed
         if probe_caps is not None:
             cap = probe_caps[i_lang]
-            if cap < len(non_val):
-                probe_non_val = rng.sample(non_val, cap)
+            if cap < len(unprobed):
+                probe_non_val = rng.sample(unprobed, cap)
 
         val_rows_all.extend(pool[i] for i in sorted(val_set))
         probe_rows_all.extend(pool[i] for i in probe_non_val)
 
         LOGGER.info(
-            "  %s: pool=%d, val=%d, probe=%d (non_val=%d)",
-            lang, len(pool), len(val_set), len(probe_non_val), len(non_val),
+            "  %s: pool=%d, val=%d, prev_correct=%d, "
+            "non_val=%d, unprobed=%d, probe=%d",
+            lang, len(pool), len(val_set), len(skip_set),
+            len(non_val), len(unprobed), len(probe_non_val),
         )
-
     # Write val JSONL (held-out test set; no teacher generations).
     val_output_path = Path(args.val_output_file)
     val_output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -495,7 +546,7 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         model_id=args.teacher_model,
         tensor_parallel_size=args.tensor_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
-        enforce_eager=True,
+        enforce_eager=args.enforce_eager,
     )
     _, _, generations = _run_teacher(
         rows=probe_rows_all,
@@ -506,10 +557,13 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         temperature=args.temperature,
         top_p=args.top_p,
         label="probe",
+        n=args.n,
     )
 
     # Aggregate correctness per language.
-    correct_by_lang: dict[str, list[int]] = {lang: [] for lang in LANGUAGES}
+# Seed with previously-correct indices so the final file is the union.
+    correct_by_lang: dict[str, list[int]] = {
+        lang: list(prev_correct_by_lang[lang]) for lang in LANGUAGES}
     stats: dict[str, dict[str, int]] = {
         lang: {
             "pool_size": pool_sizes.get(lang, 0),
@@ -537,7 +591,9 @@ def run_probe_mode(args: argparse.Namespace) -> None:
             if lang not in stats:
                 continue
             stats[lang]["probed"] += 1
-            parsed = parse_generation(gen)
+            # NEW MAJORITY VOTE PARSING
+            parsed_list = [parse_generation(g) for g in gen]
+            parsed = majority_vote(parsed_list)
             gold = (MMLUPro.get_answer_letter(row) or "").upper()[:1]
             is_correct = False
             if parsed["final_answer"]:
@@ -582,7 +638,6 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         if probe_pretty_fp is not None:
             probe_pretty_fp.close()
     # Save correct indices + metadata.
-    indices_path = Path(args.correct_indices_file)
     indices_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "teacher_model": args.teacher_model,
@@ -605,12 +660,11 @@ def run_probe_mode(args: argparse.Namespace) -> None:
         acc = (s["correct"] / s["probed"] * 100) if s["probed"] else 0.0
         LOGGER.info(
             "  %s (%s): pool=%d val=%d probed=%d parsed_ok=%d "
-            "correct=%d (%.1f%%)",
+            "new_correct=%d (%.1f%%) total_correct=%d",
             lang, LANGUAGE_LABELS[lang],
             s["pool_size"], s["val"], s["probed"],
             s["parsed_ok"], s["correct"], acc,
-        )
-
+            len(correct_by_lang[lang]),)
 
 # ---------------------------------------------------------------------------
 # Generate mode
@@ -694,6 +748,7 @@ def run_generate_mode(args: argparse.Namespace) -> None:
         max_new_tokens=args.max_new_tokens,
         temperature=args.temperature,
         top_p=args.top_p,
+
         label="generate",
     )
 
@@ -717,7 +772,7 @@ def run_generate_mode(args: argparse.Namespace) -> None:
             if lang in stats:
                 stats[lang]["drawn"] += 1
 
-            parsed = parse_generation(gen)
+            parsed = parse_generation(gen[0])  # gen is a list of n generations; take the first for parsing/metrics
             gold = (MMLUPro.get_answer_letter(row) or "").upper()[:1]
             if parsed["final_answer"] and lang in stats:
                 stats[lang]["parsed_ok"] += 1
