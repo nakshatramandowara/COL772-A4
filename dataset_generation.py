@@ -233,9 +233,11 @@ _UST_USER = (
     "Preserve numbers, units, formulas, and proper nouns exactly.\n"
     "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
     "short sentences, common vocabulary, and every implicit step made explicit. "
+    "STAGE 3 — VERIFY: Critically and harshly verify the solution again for any mistake or omission.\n"
     "No filler or pleasantries. "
+    "Work through the options only if elimination is needed to reach the answer.\n"
     "</reasoning>\n"
-    "At last, output exactly this - #### ANSWER: [LETTER]\n\n"
+    "At last,output exactly this - #### ANSWER: [LETTER]\n\n"
     "Now let's solve this question:\n"
     "{instruction}"
 )
@@ -279,7 +281,7 @@ def format_teacher_prompt(
         )
 
     # Optional clauses for the opener; empty strings collapse cleanly.
-    lang_clause = f" in {lang_name}" if language=="en" else ""
+    lang_clause = f" in {lang_name}" if language =="en" else ""
     subject_clause = f" related to subject {subject_clean}" if subject_clean else ""
 
     user_formatted = user.format(
