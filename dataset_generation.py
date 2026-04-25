@@ -214,7 +214,7 @@ _UST_SYSTEM = (
 )
 _UST_USER = (
     "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
-    "You have to follow this exact format in your response:\n"
+    "You MUSTfollow this exact format in your response:\n"
     "<reasoning>\n"
     "STAGE 1 — UNDERSTAND: {stage1_directive} "
     "Preserve numbers, units, formulas, and proper nouns exactly.\n"
