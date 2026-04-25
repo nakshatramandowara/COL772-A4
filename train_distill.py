@@ -35,6 +35,13 @@ LORA_CONFIG = {
     "last_n_layers": 0,
 }
 
+def _terminator_for(tokenizer) -> str:
+    eos = tokenizer.eos_token or ""
+    if "im_end" in eos:
+        return "<|im_end|>\n"
+    if "eot_id" in eos:
+        return "<|eot_id|>"
+    raise ValueError(f"Unknown tokenizer family; eos={eos!r}")
 
 def set_seed(seed: int) -> None:
     random.seed(seed)
@@ -87,30 +94,33 @@ class DistillDataset(Dataset):
         self.max_length = max_length
         self.examples: list[TokenizedExample] = []
 
+        terminator = _terminator_for(tokenizer)
         n_overlong = 0
         for row in rows:
             teacher_gen = row["teacher_generation"]
             assert teacher_gen, f"Empty teacher_generation in row: {row}"
 
             prompt_messages = format_teacher_prompt(instruction=row["question"], language=row.get("language", ""), subject=row.get("subject", "") or "", template_name=prompt_template)
-            full_messages = prompt_messages + [{"role": "assistant", "content": teacher_gen}]
+            prompt_text = tokenizer.apply_chat_template(prompt_messages, tokenize=False, add_generation_prompt=True)
+            assistant_text = teacher_gen + terminator
 
-            prompt_ids = tokenizer.apply_chat_template(prompt_messages, tokenize=True, add_generation_prompt=True)
-            full_ids = tokenizer.apply_chat_template(full_messages, tokenize=True, add_generation_prompt=False)
-
-            assert full_ids[:len(prompt_ids)] == prompt_ids, "Prompt prefix mismatch between add_generation_prompt=True and the prefix of the full chat-templated sequence."
-            assert len(full_ids) > len(prompt_ids), "full_ids has no assistant tokens beyond the prompt"
+            prompt_ids = tokenizer(prompt_text, add_special_tokens=False).input_ids
+            assistant_ids = tokenizer(assistant_text, add_special_tokens=False).input_ids
+            full_ids = prompt_ids + assistant_ids
 
             if len(full_ids) > max_length:
                 n_overlong += 1
                 continue
 
-            labels = list(full_ids)
-            for i in range(len(prompt_ids)):
-                labels[i] = -100
-
-            self.examples.append(TokenizedExample(input_ids=list(full_ids), labels=labels, language=row.get("language", "")))
-
+            labels = [-100] * len(prompt_ids) + list(assistant_ids)
+            self.examples.append(TokenizedExample(input_ids=full_ids, labels=labels, language=row.get("language", "")))
+        if self.examples:
+            ex = self.examples[0]
+            n_supervised = sum(1 for l in ex.labels if l != -100)
+            n_masked = sum(1 for l in ex.labels if l == -100)
+            preview = tokenizer.decode([t for t, l in zip(ex.input_ids, ex.labels) if l != -100])[:200]
+            LOGGER.info("Sanity: example 0 has %d masked, %d supervised tokens", n_masked, n_supervised)
+            LOGGER.info("Sanity: supervised text starts with: %r", preview)
         LOGGER.info("Built dataset: kept=%d, dropped_overlong=%d (max_length=%d)", len(self.examples), n_overlong, max_length)
 
     def __len__(self) -> int:
