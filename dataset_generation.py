@@ -233,10 +233,9 @@ _UST_USER = (
     "Preserve numbers, units, formulas, and proper nouns exactly.\n"
     "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
     "short sentences, common vocabulary, and every implicit step made explicit. "
-    "STAGE 3 — VERIFY: Check for any silly mistakes you might have made and correct them.\n"
     "No filler or pleasantries. "
     "</reasoning>\n"
-    "At last,output exactly this - #### ANSWER: [LETTER]\n\n"
+    "At last, output exactly this - #### ANSWER: [LETTER]\n\n"
     "Now let's solve this question:\n"
     "{instruction}"
 )
