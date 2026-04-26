@@ -270,9 +270,8 @@ def log_val_metrics(metrics, prefix):
     for lang in sorted(metrics["per_lang"].keys()):
         acc = metrics["per_lang"][lang]
         n = metrics["per_lang_counts"][lang]
-        c = metrics["per_lang_correct"][lang]
+        c = metrics["per_lang_correct"].get(lang, 0)  # <-- .get with default 0
         LOGGER.info("    %-8s %5.2f%%  (%d/%d)", lang, acc * 100, c, n)
-
 
 def save_adapter(model, tokenizer, output_dir, metadata):
     output_dir.mkdir(parents=True, exist_ok=True)
