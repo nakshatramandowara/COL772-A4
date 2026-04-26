@@ -93,7 +93,7 @@ def parse_args() -> argparse.Namespace:
 
     # vLLM
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
-    parser.add_argument("--tensor_parallel_size", type=int, default=1)
+    parser.add_argument("--data_parallel_size", type=int, default=1)
     parser.add_argument("--enforce_eager", action="store_true")
 
     # Filter & budget
@@ -478,7 +478,7 @@ def run_generate(args: argparse.Namespace) -> None:
     LOGGER.info("Loading teacher: %s", args.teacher_model)
     teacher, tokenizer = load_vllm_llm(
         model_id=args.teacher_model,
-        tensor_parallel_size=args.tensor_parallel_size,
+        data_parallel_size=args.data_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
         enforce_eager=args.enforce_eager,
     )
