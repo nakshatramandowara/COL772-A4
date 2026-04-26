@@ -41,21 +41,18 @@ def _format_custom_prompt(row: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-def _extract_answer_letter(value: Any) -> str:
-    """Normalize raw answer formats (e.g., B, [B], (B)) to a letter."""
-    if value is None:
-        return ""
-    raw = str(value).strip()
-    if not raw:
-        return ""
-    if len(raw) == 1 and "A" <= raw.upper() <= "J":
-        return raw.upper()
+def _parse_gold_answer(row: dict[str, Any]) -> str:
+    """Parse gold answer using the same parser style used for generations."""
+    raw_gold = row.get("gold_answer")
+    if raw_gold is None:
+        raw_gold = row.get("answer", "")
 
-    # Reuse the same parsing logic used for model generations.
-    parsed = parse_generation(f"#### ANSWER: {raw}")
+    parsed = parse_generation(f"#### ANSWER: {raw_gold}")
     if parsed["final_answer"]:
         return parsed["final_answer"]
-    return raw.upper()[:1]
+
+    fallback = str(raw_gold or "").strip().upper()
+    return fallback[:1]
 
 
 def parse_args() -> argparse.Namespace:
@@ -160,7 +157,7 @@ def main() -> None:
             text = gen_list[0]  # n=1, take the single sample
             parsed = parse_generation(text)
             pred = parsed["final_answer"]
-            gold = _extract_answer_letter(row.get("gold_answer") or row.get("answer"))
+            gold = _parse_gold_answer(row)
             lang = row.get("language", "?")
 
             total_per_lang[lang] += 1
