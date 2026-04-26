@@ -44,7 +44,8 @@ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; 
             --adapter_path $STUDENT_OUT \
             --test_data $OUT_DIR/val.jsonl \
             --output_predictions predictions_$NAME.jsonl \
-            --report_file metrics_$NAME.txt
+            --report_file metrics_$NAME.txt \
+            --enforce_eager
     fi
 done
 
