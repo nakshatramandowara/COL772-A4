@@ -54,7 +54,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="LoRA SFT distillation")
     parser.add_argument("--student_model", required=True)
     parser.add_argument("--teacher_model", required=False)
-    parser.add_argument("--train_data", default="data/train.jsonl")
+    parser.add_argument("--train_data", default="train.jsonl")
     parser.add_argument("--output_dir", required=True)
     parser.add_argument("--val_batch_size", type=int, required=True)
     parser.add_argument("--batch_size", type=int, default=8)

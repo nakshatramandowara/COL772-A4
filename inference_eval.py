@@ -41,6 +41,23 @@ def _format_custom_prompt(row: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
+def _extract_answer_letter(value: Any) -> str:
+    """Normalize raw answer formats (e.g., B, [B], (B)) to a letter."""
+    if value is None:
+        return ""
+    raw = str(value).strip()
+    if not raw:
+        return ""
+    if len(raw) == 1 and "A" <= raw.upper() <= "J":
+        return raw.upper()
+
+    # Reuse the same parsing logic used for model generations.
+    parsed = parse_generation(f"#### ANSWER: {raw}")
+    if parsed["final_answer"]:
+        return parsed["final_answer"]
+    return raw.upper()[:1]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run student inference on test JSONL and report per-language accuracy.")
     # Required by spec
@@ -143,7 +160,7 @@ def main() -> None:
             text = gen_list[0]  # n=1, take the single sample
             parsed = parse_generation(text)
             pred = parsed["final_answer"]
-            gold = (row.get("gold_answer") or row.get("answer") or "").upper()[:1]
+            gold = _extract_answer_letter(row.get("gold_answer") or row.get("answer"))
             lang = row.get("language", "?")
 
             total_per_lang[lang] += 1
