@@ -21,9 +21,9 @@ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; 
     NAME=$(basename $STUDENT)
     STUDENT_OUT="$OUT_DIR/$NAME"
     if STUDENT == "Qwen/Qwen2.5-1.5B-Instruct"; then
-        lr=1e-4
+        lr = float(1e-4)
     else
-        lr=2e-4
+        lr = float(2e-4)
     fi
     echo "[2/3] Training $NAME..."
     python3 train_distill.py \
