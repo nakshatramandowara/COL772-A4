@@ -19,7 +19,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedul
 from peft import LoraConfig, get_peft_model, TaskType
 
 from dataset_generation import format_teacher_prompt, _build_instruction
-from utils import ANSWER_RE, read_jsonl, setup_logger, LANGUAGES
+from utils import ANSWER_RE, read_jsonl, setup_logger, LANGUAGES, normalize_language
 
 
 LOGGER = logging.getLogger(__name__)
@@ -100,7 +100,8 @@ class DistillDataset(Dataset):
             teacher_gen = row["teacher_generation"]
             assert teacher_gen, f"Empty teacher_generation in row: {row}"
 
-            prompt_messages = format_teacher_prompt(instruction=row["question"], language=row.get("language", ""), subject=row.get("subject", "") or "", template_name=prompt_template)
+            lang = normalize_language(row.get("language", ""))
+            prompt_messages = format_teacher_prompt(instruction=row["question"], language=lang, subject=row.get("subject", "") or "", template_name=prompt_template)
             prompt_text = tokenizer.apply_chat_template(prompt_messages, tokenize=False, add_generation_prompt=True)
             assistant_text = teacher_gen + terminator
 
@@ -113,7 +114,7 @@ class DistillDataset(Dataset):
                 continue
 
             labels = [-100] * len(prompt_ids) + list(assistant_ids)
-            self.examples.append(TokenizedExample(input_ids=full_ids, labels=labels, language=row.get("language", "")))
+            self.examples.append(TokenizedExample(input_ids=full_ids, labels=labels, language=lang))
         if self.examples:
             ex = self.examples[0]
             n_supervised = sum(1 for l in ex.labels if l != -100)
@@ -189,7 +190,8 @@ def stratified_val_subsample(val_rows, target=None, rng=None):
         return val_rows
     by_lang: dict[str, list[dict[str, Any]]] = {}
     for row in val_rows:
-        by_lang.setdefault(row.get("language", "?"), []).append(row)
+        lang = normalize_language(row.get("language", "")) or "unknown"
+        by_lang.setdefault(lang, []).append(row)
 
     present = [lang for lang in LANGUAGES if lang in by_lang]
     extras = sorted(set(by_lang) - set(present))
@@ -218,7 +220,8 @@ def evaluate_val_accuracy(model, tokenizer, val_rows):
     prompts: list[str] = []
     for row in val_rows:
         instruction = _build_instruction(row)
-        messages = format_teacher_prompt(instruction=instruction, language=row.get("language", ""), subject=row.get("subject", "") or "", template_name=args.prompt_template)
+        lang = normalize_language(row.get("language", ""))
+        messages = format_teacher_prompt(instruction=instruction, language=lang, subject=row.get("subject", "") or "", template_name=args.prompt_template)
         prompts.append(tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True))
 
     device = next(model.parameters()).device
@@ -238,7 +241,7 @@ def evaluate_val_accuracy(model, tokenizer, val_rows):
         decoded = tokenizer.batch_decode(gen_only, skip_special_tokens=True)
 
         for row, text in zip(batch_rows, decoded):
-            lang = row.get("language", "?")
+            lang = normalize_language(row.get("language", "")) or "unknown"
             gold = (row.get("gold_answer") or "").upper()[:1]
             total_per_lang[lang] = total_per_lang.get(lang, 0) + 1
             m = ANSWER_RE.search(text)

@@ -76,13 +76,25 @@ def prompt_vllm(
     return [[out.text for out in output.outputs] for output in outputs]
 
 LANGUAGES = ["en", "hindi", "bengali", "kannada", "tamil"]
-LANGUAGE_LABELS = {
-    "en": "English",
-    "hindi": "Hindi",
-    "bengali": "Bengali",
-    "kannada": "Kannada",
-    "tamil": "Tamil",
-}
+LANGUAGE_SET = set(LANGUAGES)
+LANGUAGE_CSV = ",".join(LANGUAGES)
+
+
+def normalize_language(value: str | None) -> str:
+    return (value or "").strip().lower()
+
+
+def parse_language_csv(raw: str, arg_name: str) -> set[str]:
+    items = {normalize_language(part) for part in raw.split(",") if part.strip()}
+    bad = sorted(item for item in items if item not in LANGUAGE_SET)
+    if bad:
+        raise ValueError(
+            f"Unknown language(s) in {arg_name}: {bad}. "
+            f"Expected values from: {LANGUAGE_CSV}"
+        )
+    return items
+
+
 def setup_logger(level: str) -> None:
     logging.basicConfig(
         level=getattr(logging, level.upper()),

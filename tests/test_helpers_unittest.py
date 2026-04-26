@@ -121,14 +121,14 @@ class TestDatasetGenerationHelpers(unittest.TestCase):
 
 
 class TestMMLUProHelpers(unittest.TestCase):
-    def test_canonical_language_alias(self):
-        self.assertEqual(MMLUPro._canonical_language("ENGLISH"), "en")
-        self.assertEqual(MMLUPro._canonical_language("hi"), "hindi")
+    def test_canonical_language_normalization(self):
+        self.assertEqual(MMLUPro._canonical_language("EN"), "en")
+        self.assertEqual(MMLUPro._canonical_language("Hindi"), "hindi")
 
     def test_language_matches(self):
-        self.assertTrue(MMLUPro._language_matches("eng", "en"))
+        self.assertTrue(MMLUPro._language_matches("en", "en"))
         self.assertFalse(MMLUPro._language_matches("hindi", "en"))
-        self.assertTrue(MMLUPro._language_matches("bn", "bengali"))
+        self.assertTrue(MMLUPro._language_matches("bengali", "bengali"))
 
     def test_answer_letter_and_idx(self):
         row_idx = {"answer_idx": 2}

@@ -11,7 +11,7 @@ from pathlib import Path
 from dataset_generation import format_teacher_prompt, _build_instruction, parse_generation
 from utils import (
     LANGUAGES,
-    LANGUAGE_LABELS,
+    normalize_language,
     read_jsonl,
     setup_logger,
     load_vllm_llm,
@@ -113,9 +113,10 @@ def main() -> None:
     batch_messages = []
     for row in test_rows:
         instruction = _build_instruction(row)
+        lang = normalize_language(row.get("language", ""))
         batch_messages.append(format_teacher_prompt(
             instruction=instruction,
-            language=row.get("language", ""),
+            language=lang,
             subject=row.get("subject", "") or "",
             template_name=args.prompt_template,
         ))
@@ -145,7 +146,7 @@ def main() -> None:
             parsed = parse_generation(text)
             pred = parsed["final_answer"]
             gold = _parse_gold_answer(row)
-            lang = row.get("language", "?")
+            lang = normalize_language(row.get("language", "")) or "unknown"
 
             total_per_lang[lang] += 1
             if pred and pred == gold:
@@ -171,7 +172,7 @@ def main() -> None:
             n = total_per_lang.get(lang, 0)
             c = correct_per_lang.get(lang, 0)
             acc = (c / n * 100) if n else 0.0
-            label = LANGUAGE_LABELS.get(lang, lang).upper()
+            label = lang.upper()
             fp.write(f"{label} ACCURACY: {acc:.2f}\n")
             LOGGER.info("  %-8s %5.2f%%  (%d/%d)", label, acc, c, n)
         # Overall (not in spec but useful)
