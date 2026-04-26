@@ -36,7 +36,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--test_data", required=True, help="Test JSONL path.")
     parser.add_argument("--output_predictions", required=True, help="Predictions JSONL path.")
     parser.add_argument("--report_file", required=True, help="Per-language metrics text file.")
-
+    parser.add_argument("--max_test_rows", type=int, default=0, help="If >0, limit number of test rows for faster iteration.")
     # Generation
     parser.add_argument("--max_new_tokens", type=int, default=1600)
     parser.add_argument("--temperature", type=float, default=0.0)
@@ -83,7 +83,7 @@ def main() -> None:
     args = parse_args()
     setup_logger(args.log_level)
 
-    test_rows = read_jsonl(Path(args.test_data))
+    test_rows = read_jsonl(Path(args.test_data))[:args.max_test_rows] if args.max_test_rows else read_jsonl(Path(args.test_data))
     LOGGER.info("Loaded %d test rows from %s", len(test_rows), args.test_data)
 
     # Decide which model path to load into vLLM.

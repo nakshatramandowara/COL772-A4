@@ -107,7 +107,8 @@ eval_student () {
         --report_file metrics_$NAME.txt \
         --enforce_eager \
         --gpu_memory_utilization 0.85\
-        --tensor_parallel_size 2 
+        --tensor_parallel_size 2 \
+        --max_test_rows 200 
 }
 
 if [ -f "$OUT_DIR/val.jsonl" ]; then
