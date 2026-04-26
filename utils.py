@@ -39,6 +39,17 @@ def build_vllm_prompt(tokenizer, messages):
 
 
 def load_vllm_llm(model_id, tensor_parallel_size: int = 1, **kwargs):
+    # Some environments (including certain hosted notebooks) can fail vLLM
+    # platform auto-detection, yielding a None device_type. Set device explicitly.
+    if kwargs.get("device") in (None, "auto"):
+        try:
+            import torch
+
+            kwargs["device"] = "cuda" if torch.cuda.is_available() else "cpu"
+        except Exception:
+            # Keep behavior predictable even if torch import probing fails.
+            kwargs["device"] = "cuda"
+
     llm = LLM(
         model=model_id,
         tensor_parallel_size=tensor_parallel_size,
