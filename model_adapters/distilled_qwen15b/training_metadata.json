@@ -1,0 +1,158 @@
+{
+  "best_step": 773,
+  "best_epoch_frac": 2.0,
+  "best_mean_val_acc": 0.22000000000000003,
+  "args": {
+    "student_model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "teacher_model": null,
+    "train_data": "train.jsonl",
+    "output_dir": "distilled_qwen15b",
+    "val_batch_size": 20,
+    "batch_size": 8,
+    "gradient_accumulation_steps": 2,
+    "epochs": 2,
+    "lr": 0.0001,
+    "weight_decay": 0.0,
+    "warmup_ratio": 0.03,
+    "max_grad_norm": 1.0,
+    "max_length": 2048,
+    "gradient_checkpointing": true,
+    "prompt_template": "3",
+    "val_subsample": 100,
+    "val_max_new_tokens": 1024,
+    "evals_per_epoch": 1,
+    "no_eval_at_start": false,
+    "seed": 42,
+    "logging_steps": 10,
+    "num_workers": 2,
+    "log_level": "INFO"
+  },
+  "lora_config": {
+    "r": 32,
+    "alpha": 32,
+    "dropout": 0.0,
+    "target_modules": "q_proj,v_proj,o_proj,gate_proj,up_proj,down_proj",
+    "last_n_layers": 0
+  },
+  "train_log": [
+    {
+      "step": 0,
+      "epoch_frac": 0.0,
+      "val_metrics": {
+        "mean_acc": 0.08,
+        "micro_acc": 0.08,
+        "per_lang": {
+          "en": 0.15,
+          "hindi": 0.05,
+          "bengali": 0.15,
+          "kannada": 0.05,
+          "tamil": 0.0
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 3,
+          "hindi": 1,
+          "bengali": 3,
+          "kannada": 1
+        },
+        "n": 100
+      }
+    },
+    {
+      "step": 386,
+      "epoch_frac": 1.0,
+      "val_metrics": {
+        "mean_acc": 0.21000000000000002,
+        "micro_acc": 0.21,
+        "per_lang": {
+          "en": 0.3,
+          "hindi": 0.1,
+          "bengali": 0.3,
+          "kannada": 0.1,
+          "tamil": 0.25
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 6,
+          "hindi": 2,
+          "bengali": 6,
+          "kannada": 2,
+          "tamil": 5
+        },
+        "n": 100
+      }
+    },
+    {
+      "step": 387,
+      "epoch_frac": 1.0,
+      "val_metrics": {
+        "mean_acc": 0.18,
+        "micro_acc": 0.18,
+        "per_lang": {
+          "en": 0.25,
+          "hindi": 0.15,
+          "bengali": 0.2,
+          "kannada": 0.1,
+          "tamil": 0.2
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 5,
+          "hindi": 3,
+          "bengali": 4,
+          "kannada": 2,
+          "tamil": 4
+        },
+        "n": 100
+      }
+    },
+    {
+      "step": 773,
+      "epoch_frac": 2.0,
+      "val_metrics": {
+        "mean_acc": 0.22000000000000003,
+        "micro_acc": 0.22,
+        "per_lang": {
+          "en": 0.25,
+          "hindi": 0.25,
+          "bengali": 0.35,
+          "kannada": 0.1,
+          "tamil": 0.15
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 5,
+          "hindi": 5,
+          "bengali": 7,
+          "kannada": 2,
+          "tamil": 3
+        },
+        "n": 100
+      }
+    }
+  ]
+}
