@@ -8,13 +8,13 @@ OUT_DIR="runs"
 mkdir -p $OUT_DIR
 
 
-# echo "[1/3] Generating dataset..."
-# python3 dataset_generation.py \
-#     --teacher_model $TEACHER \
-#     --num_samples 1,1,1,1,1 \
-#     --output_file $OUT_DIR/train.jsonl \
-#     --val_output_file $OUT_DIR/val.jsonl \
-#     --dataset_path data/dataset.jsonl
+echo "[1/3] Generating dataset..."
+python3 dataset_generation.py \
+    --teacher_model $TEACHER \
+    --num_samples 5,0,0,0,0 \
+    --output_file $OUT_DIR/train.jsonl \
+    --val_output_file $OUT_DIR/val.jsonl \
+    --dataset_path data/dataset.jsonl
 
 # --- Train & Evaluate Both Students ---
 for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
@@ -28,8 +28,8 @@ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; 
         --train_data $OUT_DIR/train.jsonl \
         --output_dir $STUDENT_OUT \
         --val_batch_size 20 \
-        --batch_size 4 \
-        --gradient_accumulation_steps 4
+        --batch_size 1 \
+        --gradient_accumulation_steps 1
 
     if [ -f "$OUT_DIR/val.jsonl" ]; then
         echo "[3/3] Evaluating $NAME..."
