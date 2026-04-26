@@ -27,7 +27,7 @@ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; 
         --student_model $STUDENT \
         --train_data $OUT_DIR/train.jsonl \
         --output_dir $STUDENT_OUT \
-        --val_batch_size 8 \
+        --val_batch_size 20 \
         --batch_size 4 \
         --gradient_accumulation_steps 4
 
