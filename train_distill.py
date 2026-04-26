@@ -286,7 +286,17 @@ def main() -> None:
     args = parse_args()
     setup_logger(args.log_level)
     set_seed(args.seed)
+    # Fused cross-entropy: avoids materializing full logits tensor.
+    # Critical for Qwen2.5 (152K vocab) on memory-constrained GPUs.
+    try:
+        from liger_kernel.transformers import apply_liger_kernel_to_qwen2, apply_liger_kernel_to_llama
+        apply_liger_kernel_to_qwen2()
+        apply_liger_kernel_to_llama()
+        LOGGER.info("Liger kernel applied (fused cross-entropy)")
+    except ImportError:
+        LOGGER.warning("liger-kernel not installed; using standard cross-entropy")
 
+    # ... rest of main unchanged
     train_path = Path(args.train_data)
     val_path = train_path.parent / "val.jsonl"
     output_dir = Path(args.output_dir)

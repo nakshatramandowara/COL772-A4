@@ -1,0 +1,26 @@
+{
+  "mean_acc": 0.24500000000000002,
+  "micro_acc": 0.27,
+  "per_lang": {
+    "en": 0.295,
+    "hindi": 0.28,
+    "bengali": 0.27,
+    "kannada": 0.19,
+    "tamil": 0.19
+  },
+  "per_lang_counts": {
+    "en": 600,
+    "hindi": 100,
+    "bengali": 100,
+    "kannada": 100,
+    "tamil": 100
+  },
+  "per_lang_correct": {
+    "en": 177,
+    "hindi": 28,
+    "bengali": 27,
+    "kannada": 19,
+    "tamil": 19
+  },
+  "n": 1000
+}

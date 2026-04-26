@@ -1,0 +1,125 @@
+{
+  "best_step": 1536,
+  "best_epoch_frac": 2.0,
+  "best_mean_val_acc": 0.28,
+  "args": {
+    "student_model": "meta-llama/Llama-3.2-1B-Instruct",
+    "teacher_model": null,
+    "train_data": "train.jsonl",
+    "output_dir": "distilled_llama1b",
+    "val_batch_size": 16,
+    "batch_size": 2,
+    "gradient_accumulation_steps": 4,
+    "epochs": 2,
+    "lr": 0.0002,
+    "weight_decay": 0.0,
+    "warmup_ratio": 0.03,
+    "max_grad_norm": 1.0,
+    "max_length": 2048,
+    "gradient_checkpointing": true,
+    "prompt_template": "3",
+    "val_subsample": 100,
+    "val_max_new_tokens": 1024,
+    "evals_per_epoch": 1,
+    "no_eval_at_start": false,
+    "seed": 42,
+    "logging_steps": 10,
+    "num_workers": 2,
+    "log_level": "INFO"
+  },
+  "lora_config": {
+    "r": 32,
+    "alpha": 32,
+    "dropout": 0.0,
+    "target_modules": "q_proj,v_proj,o_proj,gate_proj,up_proj,down_proj",
+    "last_n_layers": 0
+  },
+  "train_log": [
+    {
+      "step": 0,
+      "epoch_frac": 0.0,
+      "val_metrics": {
+        "mean_acc": 0.02,
+        "micro_acc": 0.02,
+        "per_lang": {
+          "en": 0.1,
+          "hindi": 0.0,
+          "bengali": 0.0,
+          "kannada": 0.0,
+          "tamil": 0.0
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 2
+        },
+        "n": 100
+      }
+    },
+    {
+      "step": 768,
+      "epoch_frac": 1.0,
+      "val_metrics": {
+        "mean_acc": 0.2,
+        "micro_acc": 0.2,
+        "per_lang": {
+          "en": 0.2,
+          "hindi": 0.2,
+          "bengali": 0.25,
+          "kannada": 0.15,
+          "tamil": 0.2
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 4,
+          "hindi": 4,
+          "bengali": 5,
+          "kannada": 3,
+          "tamil": 4
+        },
+        "n": 100
+      }
+    },
+    {
+      "step": 1536,
+      "epoch_frac": 2.0,
+      "val_metrics": {
+        "mean_acc": 0.28,
+        "micro_acc": 0.28,
+        "per_lang": {
+          "en": 0.3,
+          "hindi": 0.4,
+          "bengali": 0.4,
+          "kannada": 0.1,
+          "tamil": 0.2
+        },
+        "per_lang_counts": {
+          "en": 20,
+          "hindi": 20,
+          "bengali": 20,
+          "kannada": 20,
+          "tamil": 20
+        },
+        "per_lang_correct": {
+          "en": 6,
+          "hindi": 8,
+          "bengali": 8,
+          "kannada": 2,
+          "tamil": 4
+        },
+        "n": 100
+      }
+    }
+  ]
+}
