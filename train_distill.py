@@ -429,8 +429,12 @@ def main() -> None:
 
         if optim_step % eval_every_steps != 0:
             maybe_eval_and_save(optim_step, float(epoch + 1))
-
+    # After the epoch loop, before pbar.close():
+    if best_step == -1:
+        LOGGER.warning("No eval triggered during training; saving final adapter unconditionally.")
+        save_adapter(model, tokenizer, output_dir, metadata={"args": vars(args), "lora_config": lora_cfg})
     pbar.close()
+   
 
     # if len(val_rows_full) > len(val_rows_sub):
     #     LOGGER.info("Running final eval on FULL val set (%d rows)", len(val_rows_full))
