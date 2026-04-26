@@ -180,13 +180,13 @@ _UST_SYSTEM = (
 )
 _UST_USER = (
     "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
-    "You MUST follow this exact format in your response:\n"
+    "You have to follow this format of reasoning in your response:\n"
     "<reasoning>\n"
     "STAGE 1 — UNDERSTAND: {stage1_directive} "
     "Preserve numbers, units, formulas, and proper nouns exactly.\n"
     "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
     "short sentences, common vocabulary, and every implicit step made explicit. "
-    "No filler or pleasantries. "
+    "No filler or pleasantries."
     "Check all the options only if elimination is genuinely needed to reach the answer.\n"
     "</reasoning>\n"
     "Finally, output exactly this — #### ANSWER: [LETTER]\n\n"
