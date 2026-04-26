@@ -9,7 +9,7 @@ mkdir -p $OUT_DIR/logs
 
 # --- Step 1: Generate dataset (uses GPU 0) ---
 echo "[1/3] Generating dataset..."
-CUDA_VISIBLE_DEVICES=0 python3 dataset_generation.py \
+CUDA_VISIBLE_DEVICES=0,1 python3 dataset_generation.py \
     --teacher_model $TEACHER \
     --num_samples 10,0,0,0,0 \
     --output_file $OUT_DIR/train.jsonl \
@@ -97,7 +97,7 @@ eval_student () {
         return
     fi
     echo "  Evaluating $NAME..."
-    CUDA_VISIBLE_DEVICES=0 \
+    CUDA_VISIBLE_DEVICES=0,1 \
     PYTORCH_ALLOC_CONF=expandable_segments:True \
     python3 inference_eval.py \
         --base_model "$STUDENT" \
