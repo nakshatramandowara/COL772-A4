@@ -39,6 +39,8 @@ def build_vllm_prompt(tokenizer, messages):
 
 
 def load_vllm_llm(model_id, tensor_parallel_size: int = 1, **kwargs):
+    from vllm.platforms import current_platform
+    print("Detected device:", current_platform.device_type)
     llm = LLM(
         model=model_id,
         tensor_parallel_size=tensor_parallel_size,
