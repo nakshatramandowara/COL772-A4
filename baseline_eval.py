@@ -10,7 +10,7 @@ import json
 import logging
 from collections import defaultdict
 from pathlib import Path
-
+import re
 from utils import (
     ANSWER_RE,
     LANGUAGES,
@@ -34,7 +34,30 @@ def build_baseline_messages(row: dict) -> list[dict]:
         f"On the final line, output exactly: #### ANSWER: [LETTER]"
     )
     return [{"role": "user", "content": user}]
+# Robust answer extraction: try the strict format first, then common phrasings,
+# then last-ditch a final isolated letter.
+ANSWER_PATTERNS = [
+    re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE),
+    re.compile(r"\b(?:the\s+)?(?:correct\s+)?answer\s+is\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
+    re.compile(r"\b(?:option|choice)\s*[\[\(]?\s*([A-J])[\]\)]?\s+is\s+(?:correct|right)", re.IGNORECASE),
+    re.compile(r"\bfinal\s+answer\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
+    re.compile(r"\b\\boxed\{\s*\(?\s*([A-J])\s*\)?\s*\}", re.IGNORECASE),
+]
 
+def extract_answer(text: str) -> str:
+    # Walk patterns in priority order; for each, take the LAST match in the text
+    # (the model's final commitment, not an earlier mention).
+    for pat in ANSWER_PATTERNS:
+        matches = pat.findall(text)
+        if matches:
+            return matches[-1].upper()
+    # Last resort: a lone letter on the final non-empty line, e.g. "(C)" or "C."
+    for line in reversed(text.strip().splitlines()):
+        line = line.strip()
+        m = re.fullmatch(r"[\[\(]?\s*([A-J])\s*[\]\)\.]?", line)
+        if m:
+            return m.group(1).upper()
+    return ""
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Baseline (no-adapter, no-CoT-prompt) eval.")
@@ -88,8 +111,7 @@ def main() -> None:
     with pred_path.open("w", encoding="utf-8") as fp:
         for row, gen_list in zip(test_rows, generations):
             text = gen_list[0]
-            m = ANSWER_RE.search(text)
-            pred = m.group(1).upper() if m else ""
+            pred = extract_answer(text)
             gold = (row.get("gold_answer") or row.get("answer") or "").strip().upper()[:1]
             lang = row.get("language", "?")
 
