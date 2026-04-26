@@ -104,11 +104,11 @@ def setup_logger(level: str) -> None:
 ANSWER_RE = re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE)
 ANSWER_PATTERNS = [
     ANSWER_RE,
+    re.compile(r"(?:^|\n)\s*\**\s*ANSWER\s*:?\s*\**\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
     re.compile(r"\bfinal\s+answer\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
     re.compile(r"\b(?:the\s+)?(?:correct\s+)?answer\s+is\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
     re.compile(r"\\boxed\{\s*\(?\s*([A-J])\s*\)?\s*\}", re.IGNORECASE),
 ]
-
 def extract_answer(text: str) -> str:
     for pat in ANSWER_PATTERNS:
         if matches := pat.findall(text):
