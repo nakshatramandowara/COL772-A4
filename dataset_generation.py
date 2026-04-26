@@ -189,12 +189,19 @@ _UST_USER = (
     "Now let's solve this question:\n"
     "{instruction}"
 )
+_MINIMAL_SYSTEM = (
+    "You are an expert tutor solving multiple-choice questions."
+)
+_MINIMAL_USER = (
+    "{instruction}\n\n"
+    "Solve step by step. On the final line, output exactly: #### ANSWER: [LETTER]"
+)
 _PROMPTS: dict[str, tuple[str, str]] = {
     "1": (_BASIC_SYSTEM, _BASIC_USER),
     "2": (_STRUCTURED_SYSTEM, _STRUCTURED_USER),
     "3": (_UST_SYSTEM, _UST_USER),
+    "4": (_MINIMAL_SYSTEM, _MINIMAL_USER),
 }
-
 
 def _clean_subject(raw: str) -> str:
     if not raw or raw == "__unknown__":
