@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # --- Configuration ---
-TEACHER="Qwen/Qwen2.5-7B-Instruct"
+TEACHER="Qwen/Qwen2.5-7B-Instruct-AWQ"
 OUT_DIR="runs"
 
 mkdir -p $OUT_DIR
