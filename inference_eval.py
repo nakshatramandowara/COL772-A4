@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from dataset_generation import _build_instruction, parse_generation
+from dataset_generation import _build_instruction, parse_generation,_UST_USER,_UST_SYSTEM
 from utils import (
     LANGUAGES,
     LANGUAGE_LABELS,
@@ -25,11 +25,7 @@ LOGGER = logging.getLogger(__name__)
 # Local custom prompt for evaluation so inference stays decoupled from training-time prompt code.
 _CUSTOM_SYSTEM = (
     "")
-_CUSTOM_USER = (
-    "You MUST follow this exact format in your response: <reasoning> ... </reasoning> #### ANSWER: [LETTER]\n\n"
-    "Now let's solve this question:\n"
-    "{instruction}"
-)
+_CUSTOM_USER = _UST_USER
 
 
 def _format_custom_prompt(row: dict[str, Any]) -> list[dict[str, str]]:
