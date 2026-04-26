@@ -11,7 +11,7 @@ mkdir -p $OUT_DIR
 echo "[1/3] Generating dataset..."
 python3 dataset_generation.py \
     --teacher_model $TEACHER \
-    --num_samples 4825,1902,1342,847,697 \
+    --num_samples 1,1,1,1,1 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
     --dataset_path data/dataset.jsonl
