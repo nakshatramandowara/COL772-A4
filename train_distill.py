@@ -429,14 +429,14 @@ def main() -> None:
 
     pbar.close()
 
-    if len(val_rows_full) > len(val_rows_sub):
-        LOGGER.info("Running final eval on FULL val set (%d rows)", len(val_rows_full))
-        full_metrics = evaluate_val_accuracy(model, tokenizer, val_rows_full)
-        log_val_metrics(full_metrics, prefix="FINAL FULL-VAL")
-        with (output_dir / "final_full_val.json").open("w", encoding="utf-8") as fp:
-            json.dump(full_metrics, fp, ensure_ascii=False, indent=2)
+    # if len(val_rows_full) > len(val_rows_sub):
+    #     LOGGER.info("Running final eval on FULL val set (%d rows)", len(val_rows_full))
+    #     full_metrics = evaluate_val_accuracy(model, tokenizer, val_rows_full)
+    #     log_val_metrics(full_metrics, prefix="FINAL FULL-VAL")
+    #     with (output_dir / "final_full_val.json").open("w", encoding="utf-8") as fp:
+    #         json.dump(full_metrics, fp, ensure_ascii=False, indent=2)
 
-    LOGGER.info("Done. Best mean val accuracy = %.4f at step %d. Adapter saved to %s", best_val, best_step, output_dir)
+    # LOGGER.info("Done. Best mean val accuracy = %.4f at step %d. Adapter saved to %s", best_val, best_step, output_dir)
 
 
 if __name__ == "__main__":
