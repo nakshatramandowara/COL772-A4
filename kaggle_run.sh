@@ -11,7 +11,7 @@ mkdir -p $OUT_DIR/logs
 echo "[1/3] Generating dataset..."
 CUDA_VISIBLE_DEVICES=0,1 python3 dataset_generation.py \
     --teacher_model $TEACHER \
-    --num_samples 10,0,0,0,0 \
+    --num_samples 10,2,0,0,0 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
     --dataset_path data/dataset.jsonl \
@@ -29,7 +29,7 @@ python3 -u train_distill.py \
     --train_data $OUT_DIR/train.jsonl \
     --output_dir $OUT_DIR/Qwen2.5-1.5B-Instruct \
     --batch_size 2 \
-    --gradient_accumulation_steps 7 \
+    --gradient_accumulation_steps 3 \
     --epochs 2 \
     --lr 1e-4 \
     --warmup_ratio 0.03 \
@@ -54,7 +54,7 @@ python3 -u train_distill.py \
     --train_data $OUT_DIR/train.jsonl \
     --output_dir $OUT_DIR/Llama-3.2-1B-Instruct \
     --batch_size 3 \
-    --gradient_accumulation_steps 5 \
+    --gradient_accumulation_steps 4 \
     --epochs 2 \
     --lr 2e-4 \
     --warmup_ratio 0.03 \
