@@ -1,5 +1,5 @@
 {
-  "teacher_model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+  "teacher_model": "Qwen/Qwen2.5-7B-Instruct",
   "seed": 42,
   "prompt_template": "3",
   "max_new_tokens": 1536,

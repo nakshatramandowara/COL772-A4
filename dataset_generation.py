@@ -53,7 +53,8 @@ def parse_args() -> argparse.Namespace:
             "Build distillation corpus by sampling from pre-computed correct "
             "indices (correct_indices.json) and querying the teacher. "
             "Two-pass: greedy at T=0, then best-of-n at higher T on rows "
-            "where the greedy pass got the answer wrong."
+            "where the greedy pass got the answer wrong. Also materializes "
+            "val.jsonl from val_indices stored in correct_indices.json."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -65,6 +66,9 @@ def parse_args() -> argparse.Namespace:
         help=f"Comma-separated TRAIN counts for {LANGUAGE_CSV}. "
              f"Sum + retry budget must be <= --teacher_budget (default {DEFAULT_TEACHER_BUDGET}).")
     parser.add_argument("--output_file", default="train.jsonl")
+    parser.add_argument("--val_output_file", default=None,
+        help="Path to write val JSONL. Defaults to <output_file dir>/val.jsonl. "
+             "Sourced from val_indices in --correct_indices_file (no teacher calls).")
     parser.add_argument("--dataset_path", default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--subject_alpha", type=float, default=0.5,
@@ -88,7 +92,7 @@ def parse_args() -> argparse.Namespace:
              "majority answer for it to count. Else the row stays a failure.")
 
     # vLLM
-    parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
+    parser.add_argument("--gpu_memory_utilization", type=float, default=0.8)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
     parser.add_argument("--enforce_eager", action="store_true")
 
@@ -189,19 +193,12 @@ _UST_USER = (
     "Now let's solve this question:\n"
     "{instruction}"
 )
-_MINIMAL_SYSTEM = (
-    "You are an expert tutor solving multiple-choice questions."
-)
-_MINIMAL_USER = (
-    "{instruction}\n\n"
-    "Solve step by step. On the final line, output exactly: #### ANSWER: [LETTER]"
-)
 _PROMPTS: dict[str, tuple[str, str]] = {
     "1": (_BASIC_SYSTEM, _BASIC_USER),
     "2": (_STRUCTURED_SYSTEM, _STRUCTURED_USER),
     "3": (_UST_SYSTEM, _UST_USER),
-    "4": (_MINIMAL_SYSTEM, _MINIMAL_USER),
 }
+
 
 def _clean_subject(raw: str) -> str:
     if not raw or raw == "__unknown__":
@@ -351,6 +348,48 @@ def _run_teacher(
 
 
 # ---------------------------------------------------------------------------
+# Val split materialization
+# ---------------------------------------------------------------------------
+
+def _write_val_split(
+    val_indices_by_lang: dict[str, list[int]],
+    val_output_path: Path,
+) -> int:
+    """Materialize val.jsonl from per-language pool indices.
+
+    Mirrors the probe-mode val format: question + options + gold_answer +
+    language + subject + _idx. No teacher generation is run on val rows;
+    the val set is held out and only used for student evaluation.
+    """
+    val_output_path.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    with val_output_path.open("w", encoding="utf-8") as fp:
+        for lang in LANGUAGES:
+            idxs = val_indices_by_lang.get(lang) or []
+            if not idxs:
+                continue
+            pool = _load_pool(lang)
+            idx_set = set(idxs)
+            n_lang = 0
+            for row in pool:
+                if row["_idx"] not in idx_set:
+                    continue
+                gold = (MMLUPro.get_answer_letter(row) or "").upper()[:1]
+                fp.write(json.dumps({
+                    "question": row["question"],
+                    "options": list(row["options"]),
+                    "gold_answer": gold,
+                    "language": row["language"],
+                    "subject": row.get("subject"),
+                    "_idx": row["_idx"],
+                }, ensure_ascii=False) + "\n")
+                written += 1
+                n_lang += 1
+            LOGGER.info("  val[%s]: wrote %d rows", lang, n_lang)
+    return written
+
+
+# ---------------------------------------------------------------------------
 # Generate
 # ---------------------------------------------------------------------------
 
@@ -384,7 +423,25 @@ def run_generate(args: argparse.Namespace) -> None:
     with indices_path.open("r", encoding="utf-8") as fp:
         indices_data = json.load(fp)
     correct_by_lang = indices_data.get("correct_indices", {})
+    val_indices_by_lang = indices_data.get("val_indices", {}) or {}
     LOGGER.info("Loaded correct indices from %s", indices_path)
+
+    # Materialize val.jsonl from val_indices (carved out during probe; disjoint
+    # from train by construction). No teacher calls -- val rows hold gold only.
+    output_path = Path(args.output_file)
+    val_output_path = (
+        Path(args.val_output_file) if args.val_output_file
+        else output_path.parent / "val.jsonl"
+    )
+    if val_indices_by_lang:
+        n_val = _write_val_split(val_indices_by_lang, val_output_path)
+        LOGGER.info("Wrote %d val rows to %s", n_val, val_output_path)
+    else:
+        LOGGER.warning(
+            "No val_indices in %s; skipping val.jsonl. "
+            "train_distill.py will fail unless val.jsonl is provided.",
+            indices_path,
+        )
 
     # Subject-stratified sampling per language.
     rng = random.Random(args.seed)
@@ -508,7 +565,6 @@ def run_generate(args: argparse.Namespace) -> None:
     LOGGER.info("Total teacher calls: %d / budget %d", teacher_calls, args.teacher_budget)
 
     # Write JSONL.
-    output_path = Path(args.output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     stats = {lang: {"requested": 0, "drawn": 0, "parsed_ok": 0, "correct": 0, "written": 0}
              for lang in LANGUAGES}
