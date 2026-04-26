@@ -31,12 +31,12 @@ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; 
         --batch_size 4 \
         --gradient_accumulation_steps 4
 
-    if [ -f "test.jsonl" ]; then
+    if [ -f "$OUT_DIR/val.jsonl" ]; then
         echo "[3/3] Evaluating $NAME..."
         python3 inference_eval.py \
             --base_model $STUDENT \
             --adapter_path $STUDENT_OUT \
-            --test_data test.jsonl \
+            --test_data $OUT_DIR/val.jsonl \
             --output_predictions predictions_$NAME.jsonl \
             --report_file metrics_$NAME.txt
     fi
