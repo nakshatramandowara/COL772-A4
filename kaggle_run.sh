@@ -14,7 +14,7 @@ CUDA_VISIBLE_DEVICES=0,1 python3 dataset_generation.py \
     --num_samples 10,0,0,0,0 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
-    --dataset_path data/dataset.jsonl
+    --dataset_path data/dataset.jsonl \
     --data_parallel_size 2 \
 
 # --- Step 2: Train both students in parallel, one per GPU ---
@@ -106,8 +106,8 @@ eval_student () {
         --output_predictions predictions_$NAME.jsonl \
         --report_file metrics_$NAME.txt \
         --enforce_eager \
-        --gpu_memory_utilization 0.85
-        --data_parallel_size 2
+        --gpu_memory_utilization 0.85\
+        --data_parallel_size 2 
 }
 
 if [ -f "$OUT_DIR/val.jsonl" ]; then
