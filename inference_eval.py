@@ -58,12 +58,6 @@ def parse_args() -> argparse.Namespace:
     # vLLM
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.9)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
-    parser.add_argument(
-        "--device",
-        default="auto",
-        choices=["auto", "cuda", "cpu"],
-        help="Device for vLLM. 'auto' picks cuda if available else cpu.",
-    )
     parser.add_argument("--enforce_eager", action="store_true")
     parser.add_argument("--repetition_penalty", type=float, default=1.0)
     parser.add_argument("--log_level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
@@ -113,13 +107,11 @@ def main() -> None:
         model_path = args.base_model
 
     LOGGER.info("Loading student into vLLM: %s", model_path)
-    device = None if args.device == "auto" else args.device
     llm, tokenizer = load_vllm_llm(
         model_id=model_path,
         tensor_parallel_size=args.tensor_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
         enforce_eager=args.enforce_eager,
-        device=device,
     )
 
     # Build prompts with an evaluation-local custom template.
