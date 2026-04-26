@@ -7,9 +7,8 @@ import shutil
 import tempfile
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
 
-from dataset_generation import _build_instruction, parse_generation,_UST_USER,_UST_SYSTEM
+from dataset_generation import format_teacher_prompt, _build_instruction, parse_generation
 from utils import (
     LANGUAGES,
     LANGUAGE_LABELS,
@@ -22,22 +21,7 @@ from utils import (
 LOGGER = logging.getLogger(__name__)
 
 
-# Local custom prompt for evaluation so inference stays decoupled from training-time prompt code.
-_CUSTOM_SYSTEM = (
-    "")
-_CUSTOM_USER = _UST_USER
-
-
-def _format_custom_prompt(row: dict[str, Any]) -> list[dict[str, str]]:
-    instruction = _build_instruction(row)
-    user_prompt = _CUSTOM_USER.format(instruction=instruction)
-    return [
-        {"role": "system", "content": _CUSTOM_SYSTEM},
-        {"role": "user", "content": user_prompt},
-    ]
-
-
-def _parse_gold_answer(row: dict[str, Any]) -> str:
+def _parse_gold_answer(row: dict) -> str:
     """Parse gold answer using the same parser style used for generations."""
     raw_gold = row.get("gold_answer")
     if raw_gold is None:
@@ -64,6 +48,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max_new_tokens", type=int, default=1536)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top_p", type=float, default=1.0)
+    parser.add_argument("--prompt_template", default="3", choices=["1", "2", "3"])
 
     # vLLM
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.9)
@@ -124,10 +109,16 @@ def main() -> None:
         enforce_eager=args.enforce_eager,
     )
 
-    # Build prompts with an evaluation-local custom template.
+    # Build prompts using the same template the student was trained on.
     batch_messages = []
     for row in test_rows:
-        batch_messages.append(_format_custom_prompt(row))
+        instruction = _build_instruction(row)
+        batch_messages.append(format_teacher_prompt(
+            instruction=instruction,
+            language=row.get("language", ""),
+            subject=row.get("subject", "") or "",
+            template_name=args.prompt_template,
+        ))
 
     LOGGER.info("Generating %d predictions ...", len(batch_messages))
     generations = prompt_vllm(
