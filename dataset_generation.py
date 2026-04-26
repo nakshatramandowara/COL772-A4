@@ -592,14 +592,35 @@ def run_generate(args: argparse.Namespace) -> None:
                 stats[lang]["written"] += 1
 
     LOGGER.info("Wrote %d train rows to %s", written, output_path)
-    LOGGER.info("Per-language summary:")
-    for lang in LANGUAGES:
-        s = stats[lang]
-        acc = (s["correct"] / s["drawn"] * 100) if s["drawn"] else 0.0
-        LOGGER.info("  %s: req=%d drawn=%d parsed_ok=%d correct=%d (%.1f%%) written=%d",
-                    lang,
-                    s["requested"], s["drawn"], s["parsed_ok"],
-                    s["correct"], acc, s["written"])
+    
+        # Debug: dump rows where parsing failed
+    parse_failed = [
+        (row, parsed) for row, parsed in zip(sampled_all, parsed_final)
+        if not parsed["final_answer"]
+    ]
+    if parse_failed:
+        LOGGER.warning("=== %d rows had unparseable final_answer ===", len(parse_failed))
+        debug_path = output_path.parent / "parse_failures.jsonl"
+        with debug_path.open("w", encoding="utf-8") as fp:
+            for row, parsed in parse_failed:
+                fp.write(json.dumps({
+                    "language": normalize_language(row.get("language", "")),
+                    "subject": row.get("subject"),
+                    "question": row["question"][:200],
+                    "gold_answer": (MMLUPro.get_answer_letter(row) or "").upper()[:1],
+                    "raw_generation_tail": parsed["raw_generation"][-500:],
+                    "raw_generation_length": len(parsed["raw_generation"]),
+                }, ensure_ascii=False) + "\n")
+        LOGGER.warning("Wrote parse failures to %s", debug_path)
+        LOGGER.info("Per-language summary:")
+        for lang in LANGUAGES:
+            s = stats[lang]
+            acc = (s["correct"] / s["drawn"] * 100) if s["drawn"] else 0.0
+            LOGGER.info("  %s: req=%d drawn=%d parsed_ok=%d correct=%d (%.1f%%) written=%d",
+                        lang,
+                        s["requested"], s["drawn"], s["parsed_ok"],
+                        s["correct"], acc, s["written"])
+            
 
 
 # ---------------------------------------------------------------------------
