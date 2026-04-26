@@ -20,7 +20,11 @@ python3 dataset_generation.py \
 for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
     NAME=$(basename $STUDENT)
     STUDENT_OUT="$OUT_DIR/$NAME"
-
+    if STUDENT == "Qwen/Qwen2.5-1.5B-Instruct"; then
+        lr=1e-4
+    else
+        lr=2e-4
+    fi
     echo "[2/3] Training $NAME..."
     python3 train_distill.py \
         --teacher_model $TEACHER \
@@ -28,7 +32,9 @@ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; 
         --train_data $OUT_DIR/train.jsonl \
         --output_dir $STUDENT_OUT \
         --val_batch_size 20 \
+        --val_subsample 0\
         --batch_size 1 \
+        --lr lr \
         --gradient_accumulation_steps 1
 
     if [ -f "$OUT_DIR/val.jsonl" ]; then
