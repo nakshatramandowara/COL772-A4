@@ -8,7 +8,7 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 import re
-from dataset_generation import format_teacher_prompt, _build_instruction, parse_generation
+from dataset_generation import format_teacher_prompt, _build_instruction
 from utils import (
     LANGUAGES,
     normalize_language,
@@ -24,35 +24,22 @@ LOGGER = logging.getLogger(__name__)
 
 ANSWER_PATTERNS = [
     re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE),
-    re.compile(r"\b(?:the\s+)?(?:correct\s+)?answer\s+is\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
-    re.compile(r"\b(?:option|choice)\s*[\[\(]?\s*([A-J])[\]\)]?\s+is\s+(?:correct|right)", re.IGNORECASE),
     re.compile(r"\bfinal\s+answer\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
     re.compile(r"\\boxed\{\s*\(?\s*([A-J])\s*\)?\s*\}", re.IGNORECASE),
 ]
 
 def extract_answer(text: str) -> str:
     for pat in ANSWER_PATTERNS:
-        matches = pat.findall(text)
-        if matches:
+        if matches := pat.findall(text):
             return matches[-1].upper()
     for line in reversed(text.strip().splitlines()):
-        line = line.strip()
-        m = re.fullmatch(r"[\[\(]?\s*([A-J])\s*[\]\)\.]?", line)
-        if m:
+        if m := re.fullmatch(r"[\[\(]?\s*([A-J])\s*[\]\)\.]?", line.strip()):
             return m.group(1).upper()
     return ""
+
 def _parse_gold_answer(row: dict) -> str:
-    """Parse gold answer using the same parser style used for generations."""
-    raw_gold = row.get("gold_answer")
-    if raw_gold is None:
-        raw_gold = row.get("answer", "")
-
-    parsed = parse_generation(f"#### ANSWER: {raw_gold}")
-    if parsed["final_answer"]:
-        return parsed["final_answer"]
-
-    fallback = str(raw_gold or "").strip().upper()
-    return fallback[:1]
+    raw = row.get("gold_answer") or row.get("answer", "")
+    return str(raw).strip().upper()[:1]
 
 
 def parse_args() -> argparse.Namespace:
@@ -163,8 +150,7 @@ def main() -> None:
     with pred_path.open("w", encoding="utf-8") as fp:
         for row, gen_list in zip(test_rows, generations):
             text = gen_list[0]  # n=1, take the single sample
-            parsed = parse_generation(text)
-            pred = parsed["final_answer"] or extract_answer(text)
+            pred = extract_answer(text)
             gold = _parse_gold_answer(row)
             lang = normalize_language(row.get("language", "")) or "unknown"
 

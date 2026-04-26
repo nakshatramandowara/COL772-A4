@@ -70,7 +70,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--val_subsample", type=int, default=300)
     parser.add_argument("--val_max_new_tokens", type=int, default=1536)
     parser.add_argument("--evals_per_epoch", type=int, default=1)
-    parser.add_argument("--no_eval_at_start", action="store_false",default=True)
+    parser.add_argument("--eval_at_start", action="store_false",default=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--logging_steps", type=int, default=10)
     parser.add_argument("--num_workers", type=int, default=2)
@@ -389,7 +389,7 @@ def main() -> None:
     recent_loss_sum = 0.0
     recent_micro_count = 0
 
-    if not args.no_eval_at_start:
+    if not args.eval_at_start:
         maybe_eval_and_save(step=0, epoch_frac=0.0)
 
     pbar = tqdm(total=total_steps, desc="train")

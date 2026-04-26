@@ -524,46 +524,32 @@ def run_generate(args: argparse.Namespace) -> None:
     if retry_indices and args.retry_n > 1:
         retry_rows = [sampled_all[i] for i in retry_indices]
         retry_extra_calls = len(retry_rows) * args.retry_n
-        # Trim retries to fit remaining budget. Keep as many full retry-rows
-        # (each costing retry_n calls) as we can afford.
         if teacher_calls + retry_extra_calls > args.teacher_budget:
             allowed = max(0, args.teacher_budget - teacher_calls)
             keep = allowed // args.retry_n
             LOGGER.warning(
                 "Retry budget tight: %d failed rows * %d samples = %d calls, "
                 "but only %d calls left in budget. Trimming retries to %d rows.",
-                len(retry_rows), args.retry_n, retry_extra_calls,
-                allowed, keep,
+                len(retry_rows), args.retry_n, retry_extra_calls, allowed, keep,
             )
             retry_rows = retry_rows[:keep]
             retry_indices = retry_indices[:keep]
             retry_extra_calls = len(retry_rows) * args.retry_n
 
         _, _, gens_retry = _run_teacher(
-            rows=retry_rows,
-            teacher=teacher,
-            tokenizer=tokenizer,
+            rows=retry_rows, teacher=teacher, tokenizer=tokenizer,
             prompt_template=args.prompt_template,
             max_new_tokens=args.max_new_tokens,
-            temperature=args.retry_temperature,
-            top_p=args.retry_top_p,
-            label="retry",
-            n=args.retry_n,
+            temperature=args.retry_temperature, top_p=args.retry_top_p,
+            label="retry", n=args.retry_n,
         )
         teacher_calls += retry_extra_calls
 
         recovered = 0
         for orig_i, samples in zip(retry_indices, gens_retry):
-            parsed_list = [parse_generation(s) for s in samples]
-            answer_counts = Counter(p["final_answer"] for p in parsed_list if p["final_answer"])
-            if not answer_counts:
-                continue
-            top_ans, top_count = answer_counts.most_common(1)[0]
-            if top_count < args.retry_min_agreement:
-                continue
-            chosen = next(p for p in parsed_list if p["final_answer"] == top_ans)
+            chosen = majority_vote([parse_generation(s) for s in samples])
             parsed_final[orig_i] = chosen
-            if top_ans == golds[orig_i]:
+            if chosen["final_answer"] == golds[orig_i]:
                 recovered += 1
         LOGGER.info("Retry pass: %d/%d rows recovered (now correct)",
                     recovered, len(retry_indices))
