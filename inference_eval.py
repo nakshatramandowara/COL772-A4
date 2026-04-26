@@ -16,26 +16,12 @@ from utils import (
     setup_logger,
     load_vllm_llm,
     prompt_vllm,
+    extract_answer,
+    ANSWER_PATTERNS
 )
 
 LOGGER = logging.getLogger(__name__)
 
-
-
-ANSWER_PATTERNS = [
-    re.compile(r"####\s*ANSWER\s*:\s*[\[\(]?\s*([A-J])", re.IGNORECASE),
-    re.compile(r"\bfinal\s+answer\s*:?\s*[\[\(]?\s*([A-J])\b", re.IGNORECASE),
-    re.compile(r"\\boxed\{\s*\(?\s*([A-J])\s*\)?\s*\}", re.IGNORECASE),
-]
-
-def extract_answer(text: str) -> str:
-    for pat in ANSWER_PATTERNS:
-        if matches := pat.findall(text):
-            return matches[-1].upper()
-    for line in reversed(text.strip().splitlines()):
-        if m := re.fullmatch(r"[\[\(]?\s*([A-J])\s*[\]\)\.]?", line.strip()):
-            return m.group(1).upper()
-    return ""
 
 def _parse_gold_answer(row: dict) -> str:
     raw = row.get("gold_answer") or row.get("answer", "")

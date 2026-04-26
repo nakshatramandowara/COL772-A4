@@ -21,6 +21,7 @@ from utils import (
     build_vllm_prompt,
     load_vllm_llm,
     prompt_vllm,
+    extract_answer
 )
 from data.mmlupro import MMLUPro
 
@@ -126,19 +127,15 @@ def _build_instruction(row: dict[str, Any]) -> str:
 def parse_generation(raw_text: str) -> dict[str, str]:
     reasoning = ""
     m_reasoning = re.compile(r"<reasoning>(.*?)</reasoning>", re.IGNORECASE | re.DOTALL).search(raw_text)
-    m_answer = ANSWER_RE.search(raw_text)
-
     if m_reasoning:
         reasoning = m_reasoning.group(1).strip()
-    elif m_answer:
-        fallback_match = re.search(r"<reasoning>(.*?)(?=####\s*ANSWER)", raw_text, re.IGNORECASE | re.DOTALL)
+    else:
+        fallback_match = re.search(r"<reasoning>(.*?)(?=####\s*ANSWER|\Z)", raw_text, re.IGNORECASE | re.DOTALL)
         if fallback_match:
             reasoning = fallback_match.group(1).strip()
 
-    final_answer = m_answer.group(1).upper() if m_answer else ""
+    final_answer = extract_answer(raw_text)
     return {"reasoning": reasoning, "final_answer": final_answer, "raw_generation": raw_text}
-
-
 # ---------------------------------------------------------------------------
 # Prompt templates
 # ---------------------------------------------------------------------------
