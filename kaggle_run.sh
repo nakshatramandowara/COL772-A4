@@ -11,7 +11,7 @@ mkdir -p $OUT_DIR/logs
 echo "[1/3] Generating dataset..."
 CUDA_VISIBLE_DEVICES=0,1 python3 dataset_generation.py \
     --teacher_model $TEACHER \
-    --num_samples 10,2,0,0,0 \
+    --num_samples 4825,1902,1342,847,697 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
     --dataset_path data/dataset.jsonl \
@@ -36,7 +36,7 @@ python3 -u train_distill.py \
     --max_length 2048 \
     --prompt_template 3 \
     --val_batch_size 20 \
-    --val_subsample 0 \
+    --val_subsample 150 \
     --val_max_new_tokens 1024 \
     --evals_per_epoch 1 \
     --logging_steps 10 \
@@ -61,7 +61,7 @@ python3 -u train_distill.py \
     --max_length 2048 \
     --prompt_template 3 \
     --val_batch_size 20 \
-    --val_subsample 0 \
+    --val_subsample 150 \
     --val_max_new_tokens 1024 \
     --evals_per_epoch 1 \
     --logging_steps 10 \
