@@ -57,7 +57,8 @@ def prompt_vllm(
     temperature: float = 0.0,
     top_p: float = 1.0,
     use_tqdm: bool = True,
-    n: int = 1, # ADDed N PARAMETER (Defaults to 1 so old code doesn't break)
+    n: int = 1, # ADDed N PARAMETER (Defaults to 1 so old code doesn't break),
+    repetition_penalty: float = 1.0, # ADDED REPETITION PENALTY PARAMETER
 ):
     prompts = [build_vllm_prompt(tokenizer, messages) for messages in batch_messages]
     sampling_params = SamplingParams(
@@ -65,6 +66,7 @@ def prompt_vllm(
         top_p=top_p,
         max_tokens=max_new_tokens,
         n=n, # <--- 2. PASS N TO VLLM
+        repetition_penalty=repetition_penalty, # <--- 3. PASS REPETITION PENALTY TO VLLM
     )
     outputs = llm.generate(prompts, sampling_params, use_tqdm=use_tqdm)
     

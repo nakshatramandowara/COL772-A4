@@ -40,7 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.9)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
     parser.add_argument("--enforce_eager", action="store_true")
-
+    parser.add_argument("--repetition_penalty", type=float, default=1.0)
     parser.add_argument("--log_level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
     return parser.parse_args()
 
@@ -115,6 +115,7 @@ def main() -> None:
         temperature=args.temperature,
         top_p=args.top_p,
         n=1,
+        repetition_penalty=args.repetition_penalty,
     )
 
     # Parse and write predictions JSONL.
