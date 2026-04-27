@@ -51,8 +51,6 @@ def majority_vote(parsed_outputs: list[dict]) -> dict:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Build distillation corpus by sampling from pre-computed correct "
-            "indices (correct_indices.json) and querying the teacher. "
             "Two-pass: greedy at T=0, then best-of-n at higher T on rows "
             "where the greedy pass got the answer wrong. Also materializes "
             "val.jsonl from val_indices stored in correct_indices.json."
@@ -76,7 +74,7 @@ def parse_args() -> argparse.Namespace:
         help="0=uniform across subjects, 1=proportional")
 
     # Generation (greedy first pass)
-    parser.add_argument("--max_new_tokens", type=int, default=1536)
+    parser.add_argument("--max_new_tokens", type=int, default=2048)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top_p", type=float, default=0.9)
     parser.add_argument("--prompt_template", default="3")
@@ -90,7 +88,7 @@ def parse_args() -> argparse.Namespace:
         help=f"Comma-separated languages eligible for retry. Empty = all.")
     
     # vLLM
-    parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
+    parser.add_argument("--gpu_memory_utilization", type=float, default=0.95)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
     parser.add_argument("--enforce_eager", action="store_true")
 
@@ -193,23 +191,23 @@ _UST_USER = (
     "You will be provided a multiple choice question in {lang_clause}.\n"
     "Instructions:\n"
     "1. UNDERSTAND: {stage1_directive} Keep numbers/formulas exact.\n"
-    "2. SOLVE: Use simple English, explicit steps, with no filler at all. Keep it concise and Only evaluate options if needed.\n\n"
+    "2. SOLVE: Use simple English, explicit steps, with no filler at all. Keep it concise and only evaluate the most relevant options.\n\n"
     "You MUST follow this exact format in your response:\n"
     "STAGE 1 — UNDERSTAND:\n"
     "[Your understanding here]\n\n"
     "STAGE 2 — SOLVE:\n"
     "[Your step-by-step solution here]\n\n"
     "Then on the last line, output exactly: #### ANSWER: [LETTER]\n\n"
-    "Now let's solve this question:\n"
-    "Topic - {subject_clause}"
+    "Now solve this question:\n"
+    "Topic - {subject_clause}\n"
     "Question:\n{instruction}"
 )
 _MINIMAL_SYSTEM = (
-    "You are an expert tutor solving multiple-choice questions."
+    "You are an expert tutor at solving diverse questions."
 )
 _MINIMAL_USER = (
     "The question is in {lang_clause}.\n"
-    "Topic - {subject_clause}"
+    "Topic - {subject_clause}\n"
     "Question:\n{instruction}"
     "Solve step by step. On the final line, output exactly: #### ANSWER: [LETTER]"
 )
@@ -636,14 +634,14 @@ def run_generate(args: argparse.Namespace) -> None:
                     "raw_generation_length": len(parsed["raw_generation"]),
                 }, ensure_ascii=False) + "\n")
         LOGGER.warning("Wrote parse failures to %s", debug_path)
-        LOGGER.info("Per-language summary:")
-        for lang in LANGUAGES:
-            s = stats[lang]
-            acc = (s["correct"] / s["drawn"] * 100) if s["drawn"] else 0.0
-            LOGGER.info("  %s: req=%d drawn=%d parsed_ok=%d correct=%d (%.1f%%) written=%d",
-                        lang,
-                        s["requested"], s["drawn"], s["parsed_ok"],
-                        s["correct"], acc, s["written"])
+    LOGGER.info("Per-language summary:")
+    for lang in LANGUAGES:
+        s = stats[lang]
+        acc = (s["correct"] / s["drawn"] * 100) if s["drawn"] else 0.0
+        LOGGER.info("  %s: req=%d drawn=%d parsed_ok=%d correct=%d (%.1f%%) written=%d",
+                    lang,
+                    s["requested"], s["drawn"], s["parsed_ok"],
+                    s["correct"], acc, s["written"])
             
 
 

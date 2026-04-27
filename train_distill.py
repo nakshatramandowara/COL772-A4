@@ -15,9 +15,9 @@ import torch
 from torch.optim import AdamW
 from torch.utils.data import DataLoader, Dataset
 from tqdm.auto import tqdm
-from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedule_with_warmup
-from peft import LoraConfig, get_peft_model, TaskType
-
+from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedule_with_warmup, BitsAndBytesConfig
+from peft import LoraConfig, get_peft_model, TaskType, prepare_model_for_kbit_training
+import bitsandbytes as bnb
 from dataset_generation import format_teacher_prompt, _build_instruction
 from utils import ANSWER_RE, read_jsonl, setup_logger, LANGUAGES, normalize_language
 
@@ -323,24 +323,34 @@ def main() -> None:
         tokenizer.pad_token = tokenizer.eos_token
         LOGGER.info("Set pad_token = eos_token (%s)", tokenizer.eos_token)
     tokenizer.padding_side = "right"
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_use_double_quant=True,
+    )
 
-    model = AutoModelForCausalLM.from_pretrained(args.student_model, torch_dtype=torch.float16, trust_remote_code=True, attn_implementation="sdpa")
+    model = AutoModelForCausalLM.from_pretrained(
+        args.student_model, 
+        quantization_config=bnb_config, 
+        trust_remote_code=True, 
+        attn_implementation="sdpa"
+    )
+
     model.config.pad_token_id = tokenizer.pad_token_id
     model.config.use_cache = False
 
     if args.gradient_checkpointing:
         model.gradient_checkpointing_enable()
         model.enable_input_require_grads()
-
+    model = prepare_model_for_kbit_training(model)
     lora_cfg = LORA_CONFIG
     LOGGER.info("LoRA config: %s", lora_cfg)
     base_modules = [m.strip() for m in lora_cfg["target_modules"].split(",") if m.strip()]
     target_modules = build_lora_target_modules(model=model, base_module_names=base_modules, last_n_layers=lora_cfg["last_n_layers"])
     peft_cfg = LoraConfig(r=lora_cfg["r"], lora_alpha=lora_cfg["alpha"], lora_dropout=lora_cfg["dropout"], bias="none", task_type=TaskType.CAUSAL_LM, target_modules=target_modules)
     model = get_peft_model(model, peft_cfg)
-    for p in model.parameters():
-        if p.requires_grad:
-            p.data = p.data.float()
+  
     model.print_trainable_parameters()
     model.cuda()
 
@@ -350,7 +360,7 @@ def main() -> None:
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=collator, num_workers=args.num_workers, pin_memory=True)
 
     trainable_params = [p for p in model.parameters() if p.requires_grad]
-    optimizer = AdamW(trainable_params, lr=args.lr, weight_decay=args.weight_decay)
+    optimizer = bnb.optim.PagedAdamW8bit(trainable_params, lr=args.lr, weight_decay=args.weight_decay)
 
     steps_per_epoch = math.ceil(len(train_loader) / args.gradient_accumulation_steps)
     total_steps = steps_per_epoch * args.epochs
@@ -394,7 +404,8 @@ def main() -> None:
 
     pbar = tqdm(total=total_steps, desc="train")
     for epoch in range(args.epochs):
-        for batch in train_loader:
+        # CHANGE 1: Track the batch index within the current epoch
+        for batch_idx, batch in enumerate(train_loader, start=1):
             batch = {k: v.cuda(non_blocking=True) for k, v in batch.items()}
 
             with torch.amp.autocast("cuda", dtype=torch.float16):
@@ -406,7 +417,8 @@ def main() -> None:
             recent_micro_count += 1
             global_step += 1
 
-            if global_step % args.gradient_accumulation_steps == 0:
+            # CHANGE 2: Sync accumulation to the epoch's batch count, not the continuous global_step
+            if batch_idx % args.gradient_accumulation_steps == 0:
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(trainable_params, args.max_grad_norm)
                 scaler.step(optimizer)
@@ -427,8 +439,25 @@ def main() -> None:
                     epoch_frac = optim_step / steps_per_epoch
                     maybe_eval_and_save(optim_step, epoch_frac)
 
+        # CHANGE 3: Flush and step the optimizer for any leftover batches at the end of the epoch
+        if len(train_loader) % args.gradient_accumulation_steps != 0:
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(trainable_params, args.max_grad_norm)
+            scaler.step(optimizer)
+            scaler.update()
+            scheduler.step()
+            optimizer.zero_grad(set_to_none=True)
+            optim_step += 1
+            pbar.update(1)
+
+            if optim_step % eval_every_steps == 0:
+                epoch_frac = optim_step / steps_per_epoch
+                maybe_eval_and_save(optim_step, epoch_frac)
+
+        # CHANGE 4: Fallback eval logic remains, but will now only trigger if evals don't align cleanly
         if optim_step % eval_every_steps != 0:
             maybe_eval_and_save(optim_step, float(epoch + 1))
+  
     # After the epoch loop, before pbar.close():
     if best_step == -1:
         LOGGER.warning("No eval triggered during training; saving final adapter unconditionally.")
