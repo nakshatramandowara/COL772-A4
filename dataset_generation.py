@@ -88,10 +88,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--retry_top_p", type=float, default=0.95)
     parser.add_argument("--retry_languages", default="Kannada,Tamil",
         help=f"Comma-separated languages eligible for retry. Empty = all.")
-    parser.add_argument("--retry_min_agreement", type=int, default=2,
-        help="Require at least this many of retry_n samples to agree on the "
-             "majority answer for it to count. Else the row stays a failure.")
-
+    
     # vLLM
     parser.add_argument("--gpu_memory_utilization", type=float, default=0.7)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
@@ -432,8 +429,8 @@ def run_generate(args: argparse.Namespace) -> None:
     LOGGER.info("Train counts: %s", dict(zip(LANGUAGES, train_counts)))
     LOGGER.info("Initial calls: %d. Budget: %d. Retry budget left after greedy: <= %d.",
                 total_initial, args.teacher_budget, args.teacher_budget - total_initial)
-    LOGGER.info("Retry eligible languages: %s (n=%d, T=%.2f, min_agreement=%d)",
-                sorted(retry_langs), args.retry_n, args.retry_temperature, args.retry_min_agreement)
+    LOGGER.info("Retry eligible languages: %s (n=%d, T=%.2f)",
+                sorted(retry_langs), args.retry_n, args.retry_temperature)
 
     # Load correct indices.
     indices_path = Path(args.correct_indices_file)
