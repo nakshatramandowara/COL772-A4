@@ -55,7 +55,7 @@ export HF_TOKEN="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"
         --report_file $OUT_DIR/metrics_$NAME.txt \
         --max_test_rows 100
         --enforce_eager
-    fi
+  
 done
 
 echo "Pipeline complete."
