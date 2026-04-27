@@ -9,13 +9,13 @@ mkdir -p $OUT_DIR
 
 export HF_TOKEN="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"
 # echo "[1/3] Generating dataset..."
-python3 dataset_generation.py \
-    --teacher_model $TEACHER \
-    --num_samples 4825,1902,1342,847,697 \
-    --output_file $OUT_DIR/train.jsonl \
-    --val_output_file $OUT_DIR/val.jsonl \
-    --dataset_path data/dataset.jsonl\
-    --retry_n 3
+# python3 dataset_generation.py \
+#     --teacher_model $TEACHER \
+#     --num_samples 4825,1902,1342,847,697 \
+#     --output_file $OUT_DIR/train.jsonl \
+#     --val_output_file $OUT_DIR/val.jsonl \
+#     --dataset_path data/dataset.jsonl\
+#     --retry_n 3
 # "meta-llama/Llama-3.2-1B-Instruct"
 # --- Train & Evaluate Both Students ---
  for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct"; do
