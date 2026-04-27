@@ -123,23 +123,19 @@ def _build_instruction(row: dict[str, Any]) -> str:
         options = list(options)
     return f"{row['question']}\n\n{_options_to_text(options)}"
 
-
-def parse_generation(raw_text):
-    if raw_text.count("<reasoning>") > 2 or raw_text.count("STAGE 1") > 2:
+def parse_generation(raw_text: str) -> dict[str, str]:
+    if raw_text.count("STAGE 1") > 2:
         return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
-    reasoning = ""
-    m_reasoning = re.compile(r"<reasoning>(.*?)</reasoning>", re.IGNORECASE | re.DOTALL).search(raw_text)
+    
     m_answer = ANSWER_RE.search(raw_text)
+    if not m_answer:
+        return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
     
-    if m_reasoning:
-        reasoning = m_reasoning.group(1).strip()
-    elif m_answer:
-        # Fallback: no </reasoning> tag, capture from <reasoning> to #### ANSWER
-        fallback_match = re.search(r"<reasoning>(.*?)(?=####\s*ANSWER)", raw_text, re.IGNORECASE | re.DOTALL)
-        if fallback_match:
-            reasoning = fallback_match.group(1).strip()
+    final_answer = m_answer.group(1).upper()
+    reasoning = raw_text[:m_answer.start()].strip()
     
-    final_answer = m_answer.group(1).upper() if m_answer else ""
+    if not reasoning:
+        return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
     
     return {"reasoning": reasoning, "final_answer": final_answer, "raw_generation": raw_text}
 # ---------------------------------------------------------------------------
@@ -181,20 +177,33 @@ _UST_SYSTEM = (
     "You are a rigorous expert tutor. Your solutions have no skipped steps, "
     "and your reasoning is clear, compact, and easy for anyone to follow."
 )
+# _UST_USER = (
+#     "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
+#     "You MUST follow this exact format in your response:\n"
+#     "<reasoning>\n"
+#     "STAGE 1 — UNDERSTAND: {stage1_directive} "
+#     "Preserve numbers, units, formulas, and proper nouns exactly.\n"
+#     "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
+#     "short sentences, common vocabulary, and every implicit step made explicit. "
+#     "No filler or pleasantries. "
+#     "Check all the options only if elimination is genuinely needed to reach the answer.\n"
+#     "</reasoning>\n"
+#     "Finally, output exactly this — #### ANSWER: [LETTER]\n\n"
+#     "Now let's solve this question:\n"
+#     "{instruction}"
+# )
 _UST_USER = (
-    "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
+    "You will be provided a multiple choice question{lang_clause}{subject_clause}.\n"
+    "Instructions:\n"
+    "1. UNDERSTAND: {stage1_directive} Keep numbers/formulas exact.\n"
+    "2. SOLVE: Use simple English, explicit steps, and no filler. Only evaluate options if needed.\n\n"
     "You MUST follow this exact format in your response:\n"
-    "<reasoning>\n"
-    "STAGE 1 — UNDERSTAND: {stage1_directive} "
-    "Preserve numbers, units, formulas, and proper nouns exactly.\n"
-    "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
-    "short sentences, common vocabulary, and every implicit step made explicit. "
-    "No filler or pleasantries. "
-    "Check all the options only if elimination is genuinely needed to reach the answer.\n"
-    "</reasoning>\n"
-    "Finally, output exactly this — #### ANSWER: [LETTER]\n\n"
-    "Now let's solve this question:\n"
-    "{instruction}"
+    "STAGE 1 — UNDERSTAND:\n"
+    "[Your understanding here]\n\n"
+    "STAGE 2 — SOLVE:\n"
+    "[Your step-by-step solution here]\n\n"
+    "#### ANSWER: [LETTER]\n\n"
+    "Question:\n{instruction}"
 )
 _MINIMAL_SYSTEM = (
     "You are an expert tutor solving multiple-choice questions."
@@ -579,7 +588,7 @@ def run_generate(args: argparse.Namespace) -> None:
                     stats[lang]["parsed_ok"] += 1
                     if parsed["final_answer"] == gold:
                         stats[lang]["correct"] += 1
-
+            canonical = f"<reasoning>\n{parsed['reasoning']}\n</reasoning>\n#### ANSWER: {parsed['final_answer']}"
             record = {
                 "question": instruction,
                 "reasoning": parsed["reasoning"],
@@ -588,7 +597,7 @@ def run_generate(args: argparse.Namespace) -> None:
                 "language": lang,
                 "subject": row.get("subject"),
                 "prompt": prompt_str,
-                "teacher_generation": parsed["raw_generation"],
+                "teacher_generation": canonical,
             }
             filtered = apply_filter(record, mode=args.filter_mode)
             if filtered is None:
