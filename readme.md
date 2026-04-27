@@ -28,18 +28,18 @@ KANNADA ACCURACY: 19.00
 TAMIL ACCURACY: 17.00
 
 Qwen Baseline
-EN ACCURACY: 27.67
+ENGLISH ACCURACY: 27.67
 HINDI ACCURACY: 19.00
 BENGALI ACCURACY: 17.00
 KANNADA ACCURACY: 11.00
 TAMIL ACCURACY: 9.00
 
 Qwen scores after distillation
-ENGLISH ACCURACY: 32.67
-HINDI ACCURACY: 29.50
-BENGALI ACCURACY: 24.00
-KANNADA ACCURACY: 20.00
-TAMIL ACCURACY: 19.00
+ENGLISH ACCURACY: 32.33
+HINDI ACCURACY :  27.00
+BENGALI ACCURACY: 26.00
+KANNADA ACCURACY: 15.00
+TAMIL ACCURACY: 17.00
 
 As we can see accuracy increased for all. Qwen's english score was already good so that didn't change much. For llama it didn't even follow the format correctly earlier which was hurting its accuracy, after distillation this was fixed.
 Non english languages on average gained more than english which makes sense as the lora weights are also learning the languages slightly.

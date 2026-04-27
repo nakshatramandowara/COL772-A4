@@ -53,7 +53,7 @@ export HF_TOKEN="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"
         --test_data data/dataset.jsonl \
         --output_predictions $OUT_DIR/predictions_$NAME.jsonl \
         --report_file $OUT_DIR/metrics_$NAME.txt \
-        --max_test_rows 100
+        --max_test_rows 100 \
         --enforce_eager
   
 done
