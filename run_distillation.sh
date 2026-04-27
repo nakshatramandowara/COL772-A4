@@ -9,22 +9,22 @@ mkdir -p $OUT_DIR
 
 export HF_TOKEN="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"
 # echo "[1/3] Generating dataset..."
-# python3 dataset_generation.py \
-#     --teacher_model $TEACHER \
-#     --num_samples 4825,1902,1342,847,697 \
-#     --output_file $OUT_DIR/train.jsonl \
-#     --val_output_file $OUT_DIR/val.jsonl \
-#     --dataset_path data/dataset.jsonl\
-#     --retry_n 3
-# "meta-llama/Llama-3.2-1B-Instruct"
+python3 dataset_generation.py \
+    --teacher_model $TEACHER \
+    --num_samples 4800,1900,1400,840,700 \
+    --output_file $OUT_DIR/train.jsonl \
+    --val_output_file $OUT_DIR/val.jsonl \
+    --dataset_path data/dataset.jsonl\
+    --retry_n 3
+
 # --- Train & Evaluate Both Students ---
- for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct"; do
+ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
     NAME=$(basename $STUDENT)
     STUDENT_OUT="$OUT_DIR/$NAME"
     if [ "$STUDENT" = "Qwen/Qwen2.5-1.5B-Instruct" ]; then
         LR="1e-4"
-        bsz=3
-        asteps=5
+        bsz=2
+        asteps=6
     else
         LR="2e-4"
         bsz=5
