@@ -125,16 +125,21 @@ def _build_instruction(row: dict[str, Any]) -> str:
 
 
 def parse_generation(raw_text: str) -> dict[str, str]:
-    reasoning = ""
+    # Reject loops
+    if raw_text.count("<reasoning>") > 1 or raw_text.count("STAGE 1") > 1:
+        return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
+    
+    # Strict parsing only
     m_reasoning = re.compile(r"<reasoning>(.*?)</reasoning>", re.IGNORECASE | re.DOTALL).search(raw_text)
-    if m_reasoning:
-        reasoning = m_reasoning.group(1).strip()
-    else:
-        fallback_match = re.search(r"<reasoning>(.*?)(?=####\s*ANSWER|\Z)", raw_text, re.IGNORECASE | re.DOTALL)
-        if fallback_match:
-            reasoning = fallback_match.group(1).strip()
-
-    final_answer = extract_answer(raw_text)
+    m_answer = ANSWER_RE.search(raw_text)
+    
+    reasoning = m_reasoning.group(1).strip() if m_reasoning else ""
+    final_answer = m_answer.group(1).upper() if m_answer else ""
+    
+    # Both must be present for the row to be valid
+    if not (reasoning and final_answer):
+        return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
+    
     return {"reasoning": reasoning, "final_answer": final_answer, "raw_generation": raw_text}
 # ---------------------------------------------------------------------------
 # Prompt templates
@@ -176,18 +181,19 @@ _UST_SYSTEM = (
     "and your reasoning is clear, compact, and easy for anyone to follow."
 )
 _UST_USER = (
-    "Solve this multiple-choice question{lang_clause}{subject_clause} following these rules:\n"
-    "1. UNDERSTAND: {stage1_directive} Keep numbers/formulas exact.\n"
-    "2. SOLVE: Use simple English, explicit steps, and no filler. Only evaluate options if needed.\n\n"
-    "Output EXACTLY this format:\n"
+    "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
+    "You MUST follow this exact format in your response:\n"
     "<reasoning>\n"
-    "STAGE 1 — UNDERSTAND:\n"
-    "[Your understanding here]\n\n"
-    "STAGE 2 — SOLVE:\n"
-    "[Your step-by-step solution here]\n"
+    "STAGE 1 — UNDERSTAND: {stage1_directive} "
+    "Preserve numbers, units, formulas, and proper nouns exactly.\n"
+    "STAGE 2 — SOLVE: Derive the answer step-by-step in simple English — "
+    "short sentences, common vocabulary, and every implicit step made explicit. "
+    "No filler or pleasantries. "
+    "Check all the options only if elimination is genuinely needed to reach the answer.\n"
     "</reasoning>\n"
-    "#### ANSWER: [LETTER]\n\n"
-    "Question:\n{instruction}"
+    "Finally, output exactly this — #### ANSWER: [LETTER]\n\n"
+    "Now let's solve this question:\n"
+    "{instruction}"
 )
 _MINIMAL_SYSTEM = (
     "You are an expert tutor solving multiple-choice questions."

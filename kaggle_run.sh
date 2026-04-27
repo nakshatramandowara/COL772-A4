@@ -29,12 +29,12 @@ python3 -u train_distill.py \
     --train_data $OUT_DIR/train.jsonl \
     --output_dir $OUT_DIR/Qwen2.5-1.5B-Instruct \
     --batch_size 2 \
-    --gradient_accumulation_steps 3 \
+    --gradient_accumulation_steps 6 \
     --epochs 2 \
     --lr 1e-4 \
     --warmup_ratio 0.03 \
     --max_length 2048 \
-    --prompt_template 3 \
+    --prompt_template 4 \
     --val_batch_size 20 \
     --val_subsample 150 \
     --val_max_new_tokens 1024 \
@@ -59,7 +59,7 @@ python3 -u train_distill.py \
     --lr 2e-4 \
     --warmup_ratio 0.03 \
     --max_length 2048 \
-    --prompt_template 3 \
+    --prompt_template 4 \
     --val_batch_size 20 \
     --val_subsample 150 \
     --val_max_new_tokens 1024 \
