@@ -52,8 +52,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Two-pass: greedy at T=0, then best-of-n at higher T on rows "
-            "where the greedy pass got the answer wrong. Also materializes "
-            "val.jsonl from val_indices stored in correct_indices.json."
+            "where the greedy pass got the answer wrong."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -66,8 +65,7 @@ def parse_args() -> argparse.Namespace:
              f"Sum + retry budget must be <= --teacher_budget (default {DEFAULT_TEACHER_BUDGET}).")
     parser.add_argument("--output_file", default="train.jsonl")
     parser.add_argument("--val_output_file", default=None,
-        help="Path to write val JSONL. Defaults to <output_file dir>/val.jsonl. "
-             "Sourced from val_indices in --correct_indices_file (no teacher calls).")
+        help="Path to write val JSONL. Defaults to <output_file dir>/val.jsonl. ")
     parser.add_argument("--dataset_path", default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--subject_alpha", type=float, default=0.5,
@@ -453,7 +451,7 @@ def run_generate(args: argparse.Namespace) -> None:
         normalize_language(k): v
         for k, v in (indices_data.get("val_indices") or {}).items()
     }
-    LOGGER.info("Loaded correct indices from %s", indices_path)
+    LOGGER.info("Loaded val indices from %s", indices_path)
 
     # Materialize val.jsonl from val_indices (carved out during probe; disjoint
     # from train by construction). No teacher calls -- val rows hold gold only.
@@ -480,7 +478,7 @@ def run_generate(args: argparse.Namespace) -> None:
             continue
         correct_idx = set(correct_by_lang.get(lang, []))
         if not correct_idx:
-            LOGGER.warning("No correct indices for %s; skipping", lang)
+            LOGGER.warning("No indices for %s; skipping", lang)
             continue
         pool = _load_pool(lang)
         filtered = [r for r in pool if r["_idx"] in correct_idx]

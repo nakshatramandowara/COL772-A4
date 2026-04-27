@@ -2,25 +2,24 @@
 set -euo pipefail
 
 # --- Configuration ---
-TEACHER="Qwen/Qwen2.5-7B-Instruct-AWQ"   
+TEACHER="Qwen/Qwen2.5-7B-Instruct"   
 FINAL_DIR="./final_student"
 mkdir -p "$FINAL_DIR/llama/model" "$FINAL_DIR/llama/adapter" "$FINAL_DIR/qwen/base" "$FINAL_DIR/qwen/adapter"
 OUT_DIR="outputs"
-# 4825,1902,1342,847,697
+
 mkdir -p $OUT_DIR
 
-export HF_TOKEN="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"
 echo "[1/3] Generating dataset..."
 python3 dataset_generation.py \
     --teacher_model $TEACHER \
-    --num_samples 0,0,0,0,15 \
+    --num_samples 4800,1900,1350,850,700 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
     --dataset_path data/dataset.jsonl\
     --retry_n 3
 
-# --- Train & Evaluate Both Students ---
- for STUDENT in "meta-llama/Llama-3.2-1B-Instruct"; do
+# Train & Evaluate Both Students ---
+ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
     NAME=$(basename $STUDENT)
     if [ "$STUDENT" = "Qwen/Qwen2.5-1.5B-Instruct" ]; then
         LR="1e-4"
@@ -53,9 +52,8 @@ python3 dataset_generation.py \
         --test_data data/dataset.jsonl \
         --output_predictions $OUT_DIR/predictions_$NAME.jsonl \
         --report_file $OUT_DIR/metrics_$NAME.txt \
-        --max_test_rows 100 \
-        --enforce_eager
+        
   
 done
-#disable enforce_eager for final evaluation on the entire test set 
+ 
 echo "Pipeline complete."
