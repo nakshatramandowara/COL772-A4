@@ -20,7 +20,7 @@ python3 dataset_generation.py \
     --retry_n 3
 
 # --- Train & Evaluate Both Students ---
- for STUDENT in "meta-llama/Llama-3.2-1B-Instruct"; do
+ for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
     NAME=$(basename $STUDENT)
     if [ "$STUDENT" = "Qwen/Qwen2.5-1.5B-Instruct" ]; then
         LR="1e-4"

@@ -1,13 +1,18 @@
 
-vllm
-bitsandbytes
+
+torch==2.10.0
+torchvision==0.25.0
+torchaudio==2.10.0
 numpy<2.0.0
 pandas==2.2.2
+scipy==1.15.3
 scikit-learn==1.4.2
-tqdm
-
-transformers
-datasets
-peft
-
-
+transformers==5.6.2
+datasets==4.8.4
+peft==0.19.1
+accelerate==1.13.0
+huggingface-hub==1.12.0
+vllm==0.19.1
+bitsandbytes==0.49.2
+tqdm==4.67.3
+ray==2.55.1

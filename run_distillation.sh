@@ -12,7 +12,7 @@ mkdir -p $OUT_DIR
 echo "[1/3] Generating dataset..."
 python3 dataset_generation.py \
     --teacher_model $TEACHER \
-    --num_samples 4800,1900,1350,850,700 \
+    --num_samples 4400,1900,1350,850,700 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
     --dataset_path data/dataset.jsonl \
@@ -38,7 +38,6 @@ python3 dataset_generation.py \
         --student_model $STUDENT \
         --train_data $OUT_DIR/train.jsonl \
         --output_dir $STUDENT_OUT \
-        --val_batch_size 16 \
         --batch_size $bsz \
         --lr $LR \
         --gradient_accumulation_steps $asteps \
