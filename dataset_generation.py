@@ -203,13 +203,17 @@ _UST_USER = (
     "Question:\n{instruction}"
 )
 _MINIMAL_SYSTEM = (
-    "You are an expert tutor at solving diverse questions."
+    "You are an expert tutor who solves diverse questions correctly."
 )
 _MINIMAL_USER = (
-    "The question is in {lang_clause}.\n"
+    "You will be provided a multiple choice question in {lang_clause}\n"
+    "You must follow this format in your response:\n"
+    "STAGE 1 — UNDERSTAND:\n"
+    "STAGE 2 — SOLVE:\n"
+    "Then on the last line, output exactly: #### ANSWER: [LETTER]\n\n"
+    "Now solve this question:\n"
     "Topic - {subject_clause}\n"
     "Question:\n{instruction}"
-    "Solve step by step. On the final line, output exactly: #### ANSWER: [LETTER]"
 )
 _PROMPTS: dict[str, tuple[str, str]] = {
     "1": (_BASIC_SYSTEM, _BASIC_USER),

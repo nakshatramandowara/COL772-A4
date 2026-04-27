@@ -57,5 +57,5 @@ export HF_TOKEN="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"
         --enforce_eager
   
 done
-
+#disable enforce_eager for final evaluation on the entire test set 
 echo "Pipeline complete."
