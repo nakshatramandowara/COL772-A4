@@ -202,7 +202,8 @@ _UST_USER = (
     "[Your understanding here]\n\n"
     "STAGE 2 — SOLVE:\n"
     "[Your step-by-step solution here]\n\n"
-    "#### ANSWER: [LETTER]\n\n"
+    "Then on the last line, output exactly: #### ANSWER: [LETTER]\n\n"
+    "Now let's solve this question:\n"
     "Question:\n{instruction}"
 )
 _MINIMAL_SYSTEM = (
