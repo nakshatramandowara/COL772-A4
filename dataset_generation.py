@@ -190,7 +190,7 @@ _UST_SYSTEM = (
 #     "{instruction}"
 # )
 _UST_USER = (
-    "You will be provided a multiple choice question{lang_clause}{subject_clause}.\n"
+    "You will be provided a multiple choice question in {lang_clause}.\n"
     "Instructions:\n"
     "1. UNDERSTAND: {stage1_directive} Keep numbers/formulas exact.\n"
     "2. SOLVE: Use simple English, explicit steps, with no filler at all. Keep it concise and Only evaluate options if needed.\n\n"
@@ -201,13 +201,16 @@ _UST_USER = (
     "[Your step-by-step solution here]\n\n"
     "Then on the last line, output exactly: #### ANSWER: [LETTER]\n\n"
     "Now let's solve this question:\n"
+    "Topic - {subject_clause}"
     "Question:\n{instruction}"
 )
 _MINIMAL_SYSTEM = (
     "You are an expert tutor solving multiple-choice questions."
 )
 _MINIMAL_USER = (
-    "{instruction}\n\n"
+    "The question is in {lang_clause}.\n"
+    "Topic - {subject_clause}"
+    "Question:\n{instruction}"
     "Solve step by step. On the final line, output exactly: #### ANSWER: [LETTER]"
 )
 _PROMPTS: dict[str, tuple[str, str]] = {
@@ -246,8 +249,8 @@ def format_teacher_prompt(
             "then restate what it is asking in your own words."
         )
 
-    lang_clause = f" in {language}" if language and language != "English" else ""
-    subject_clause = f" from topic '{subject}'" 
+    lang_clause = f"{language}" if language else ""
+    subject_clause = f"{subject}" 
 
     user_formatted = user.format(
         instruction=instruction,
