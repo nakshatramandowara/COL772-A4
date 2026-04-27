@@ -1,0 +1,22 @@
+--extra-index-url https://download.pytorch.org/whl/cu121
+
+# Foundation (CUDA 12.1)
+torch
+torchvision
+torchaudio
+
+# Data Science & Utils (Pinned for stability)
+numpy<2.0.0
+pandas==2.2.2
+scikit-learn==1.4.2
+tqdm
+
+# Hugging Face Ecosystem
+transformers
+datasets
+peft
+trl
+
+# Inference & Quantization
+vllm
+bitsandbytes
