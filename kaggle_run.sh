@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
+# 4825,1902,1342,847,697
 # --- Configuration ---
 TEACHER="Qwen/Qwen2.5-7B-Instruct-AWQ"
 OUT_DIR="runs"
@@ -34,9 +34,8 @@ python3 -u train_distill.py \
     --lr 1e-4 \
     --warmup_ratio 0.03 \
     --max_length 2048 \
-    --prompt_template 4 \
     --val_batch_size 20 \
-    --val_subsample 150 \
+    --val_subsample 100 \
     --val_max_new_tokens 1024 \
     --evals_per_epoch 1 \
     --logging_steps 10 \
@@ -59,9 +58,8 @@ python3 -u train_distill.py \
     --lr 2e-4 \
     --warmup_ratio 0.03 \
     --max_length 2048 \
-    --prompt_template 4 \
     --val_batch_size 20 \
-    --val_subsample 150 \
+    --val_subsample 100 \
     --val_max_new_tokens 1024 \
     --evals_per_epoch 1 \
     --logging_steps 10 \
@@ -108,8 +106,8 @@ eval_student () {
         --enforce_eager \
         --gpu_memory_utilization 0.85\
         --tensor_parallel_size 2 \
-        --max_test_rows 200 
-}
+        --max_test_rows 1000 
+}   
 
 if [ -f "$OUT_DIR/val.jsonl" ]; then
     [ $QWEN_RC -eq 0 ]  && eval_student "Qwen/Qwen2.5-1.5B-Instruct"   "Qwen2.5-1.5B-Instruct"  "$OUT_DIR/Qwen2.5-1.5B-Instruct"

@@ -38,7 +38,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--report_file", required=True, help="Per-language metrics text file.")
     parser.add_argument("--max_test_rows", type=int, default=0, help="If >0, limit number of test rows for faster iteration.")
     # Generation
-    parser.add_argument("--max_new_tokens", type=int, default=1600)
+    parser.add_argument("--max_new_tokens", type=int, default=2048)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top_p", type=float, default=1.0)
     parser.add_argument("--prompt_template", default="4", choices=["1", "2", "3", "4"])
