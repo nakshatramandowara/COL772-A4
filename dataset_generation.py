@@ -485,7 +485,7 @@ def run_generate(args: argparse.Namespace) -> None:
         LOGGER.info("  %s: pool=%d, correct=%d, requested=%d",
                     lang, len(pool), len(filtered), target)
         if len(filtered) < target:
-            LOGGER.warning("  %s: only %d correct rows available, wanted %d",
+            LOGGER.warning("  %s: only %d rows available, wanted %d",
                           lang, len(filtered), target)
         chosen = _stratified_sample(
             rows=filtered, target=target,

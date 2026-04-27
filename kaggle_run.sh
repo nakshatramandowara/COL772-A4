@@ -13,7 +13,7 @@ export HF_TOKEN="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"
 echo "[1/3] Generating dataset..."
 python3 dataset_generation.py \
     --teacher_model $TEACHER \
-    --num_samples 0,0,0,0,1000 \
+    --num_samples 0,0,0,0,15 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
     --dataset_path data/dataset.jsonl\
