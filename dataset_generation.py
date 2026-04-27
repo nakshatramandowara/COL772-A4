@@ -88,7 +88,7 @@ def parse_args() -> argparse.Namespace:
         help=f"Comma-separated languages eligible for retry. Empty = all.")
     
     # vLLM
-    parser.add_argument("--gpu_memory_utilization", type=float, default=0.95)
+    parser.add_argument("--gpu_memory_utilization", type=float, default=0.9)
     parser.add_argument("--tensor_parallel_size", type=int, default=1)
     parser.add_argument("--enforce_eager", action="store_true")
 
