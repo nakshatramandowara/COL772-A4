@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # --- Configuration ---
-TEACHER="Qwen/Qwen2.5-7B-Instruct"   
+TEACHER="Qwen/Qwen2.5-7B-Instruct-AWQ"   
 FINAL_DIR="./final_student"
 mkdir -p "$FINAL_DIR/llama/model" "$FINAL_DIR/llama/adapter" "$FINAL_DIR/qwen/base" "$FINAL_DIR/qwen/adapter"
 OUT_DIR="outputs"
