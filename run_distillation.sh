@@ -20,7 +20,7 @@ export HF_TOKEN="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"
 #     --retry_n 3
 
 # --- Train & Evaluate Both Students ---
- for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
+ for STUDENT in "meta-llama/Llama-3.2-1B-Instruct"; do
     NAME=$(basename $STUDENT)
     if [ "$STUDENT" = "Qwen/Qwen2.5-1.5B-Instruct" ]; then
         LR="1e-4"
@@ -31,7 +31,7 @@ export HF_TOKEN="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"
         LR="2e-4"
         bsz=5
         asteps=3
-        STUDENT_OUT="model_adapters\distilled_qwen15b"
+        STUDENT_OUT="model_adapters\distilled_llama1b"
     fi
     # echo "[2/3] Training $NAME..."
     # python3 train_distill.py \
