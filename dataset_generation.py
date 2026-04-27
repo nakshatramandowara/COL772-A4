@@ -207,8 +207,8 @@ _MINIMAL_SYSTEM = (
 )
 _MINIMAL_USER = (
     "You will be provided a multiple choice question in {lang_clause}\n"
-    "You must follow this format in your response:\n"
-    "STAGE 1 — UNDERSTAND:\n"
+    "Instructions:\n"
+    "STAGE 1 — UNDERSTAND: {stage1_directive}\n"
     "STAGE 2 — SOLVE:\n"
     "Then on the last line, output exactly: #### ANSWER: [LETTER]\n\n"
     "Now solve this question:\n"
