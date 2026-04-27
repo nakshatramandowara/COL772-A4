@@ -67,7 +67,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max_length", type=int, default=2048)
     parser.add_argument("--gradient_checkpointing", action="store_true")
     parser.add_argument("--prompt_template", default="4", choices=["1", "2", "3", "4"])
-    parser.add_argument("--val_subsample", type=int, default=300)
+    parser.add_argument("--val_subsample", type=int, default=0)
     parser.add_argument("--val_max_new_tokens", type=int, default=1536)
     parser.add_argument("--evals_per_epoch", type=int, default=1)
     parser.add_argument("--eval_at_start", action="store_false",default=True)
@@ -299,7 +299,6 @@ def main() -> None:
     except ImportError:
         LOGGER.warning("liger-kernel not installed; using standard cross-entropy")
 
-    # ... rest of main unchanged
     train_path = Path(args.train_data)
     val_path = train_path.parent / "val.jsonl"
     output_dir = Path(args.output_dir)

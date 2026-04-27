@@ -60,7 +60,7 @@ def parse_args() -> argparse.Namespace:
 
     # Core
     parser.add_argument("--teacher_model", default="Qwen/Qwen2.5-7B-Instruct")
-    parser.add_argument("--correct_indices_file", default="correct_indices.json")
+    parser.add_argument("--correct_indices_file", default="val_indices.json")
     parser.add_argument("--num_samples", required=True,
         help=f"Comma-separated TRAIN counts for {LANGUAGE_CSV}. "
              f"Sum + retry budget must be <= --teacher_budget (default {DEFAULT_TEACHER_BUDGET}).")

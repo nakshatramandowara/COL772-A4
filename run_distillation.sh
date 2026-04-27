@@ -3,7 +3,9 @@ set -euo pipefail
 
 # --- Configuration ---
 TEACHER="Qwen/Qwen2.5-7B-Instruct-AWQ"
-OUT_DIR="runs"
+FINAL_DIR="./final_student"
+mkdir -p "$FINAL_DIR/llama/model" "$FINAL_DIR/llama/adapter" "$FINAL_DIR/qwen/base" "$FINAL_DIR/qwen/adapter"
+OUT_DIR="outputs"
 # 4825,1902,1342,847,697
 mkdir -p $OUT_DIR
 
@@ -20,15 +22,16 @@ python3 dataset_generation.py \
 # --- Train & Evaluate Both Students ---
  for STUDENT in "Qwen/Qwen2.5-1.5B-Instruct" "meta-llama/Llama-3.2-1B-Instruct"; do
     NAME=$(basename $STUDENT)
-    STUDENT_OUT="$OUT_DIR/$NAME"
     if [ "$STUDENT" = "Qwen/Qwen2.5-1.5B-Instruct" ]; then
         LR="1e-4"
         bsz=2
         asteps=6
+        STUDENT_OUT="$FINAL_DIR/qwen/adapter"
     else
         LR="2e-4"
         bsz=5
         asteps=3
+        STUDENT_OUT="$FINAL_DIR/llama/adapter"
     fi
     echo "[2/3] Training $NAME..."
     python3 train_distill.py \
@@ -37,7 +40,6 @@ python3 dataset_generation.py \
         --train_data $OUT_DIR/train.jsonl \
         --output_dir $STUDENT_OUT \
         --val_batch_size 16 \
-        --val_subsample 0\
         --batch_size $bsz \
         --lr $LR \
         --gradient_accumulation_steps $asteps \
@@ -48,10 +50,10 @@ python3 dataset_generation.py \
         python3 inference_eval.py \
             --base_model $STUDENT \
             --adapter_path $STUDENT_OUT \
-            --test_data $OUT_DIR/val.jsonl \
-            --output_predictions predictions_$NAME.jsonl \
-            --report_file metrics_$NAME.txt \
-            --max_test_rows 1000
+            --test_data data/dataset.jsonl \
+            --output_predictions $OUT_DIR/predictions_$NAME.jsonl \
+            --report_file $OUT_DIR/metrics_$NAME.txt \
+            --max_test_rows 100
             # --enforce_eager
     fi
 done
