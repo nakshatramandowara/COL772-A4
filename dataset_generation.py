@@ -172,7 +172,7 @@ _STRUCTURED_USER = (
 )
 _UST_SYSTEM = (
     "You are a rigorous expert tutor. Your solutions have no skipped steps, "
-    "and your reasoning is clear, compact, and easy for anyone to follow."
+    "and your reasoning is clear, concise, and easy for anyone to follow."
 )
 # _UST_USER = (
 #     "You will be provided a multiple choice question{lang_clause}{subject_clause}. "
@@ -193,7 +193,7 @@ _UST_USER = (
     "You will be provided a multiple choice question{lang_clause}{subject_clause}.\n"
     "Instructions:\n"
     "1. UNDERSTAND: {stage1_directive} Keep numbers/formulas exact.\n"
-    "2. SOLVE: Use simple English, explicit steps, and no filler. Only evaluate options if needed.\n\n"
+    "2. SOLVE: Use simple English, explicit steps, with no filler at all. Keep it concise and Only evaluate options if needed.\n\n"
     "You MUST follow this exact format in your response:\n"
     "STAGE 1 — UNDERSTAND:\n"
     "[Your understanding here]\n\n"
@@ -236,7 +236,7 @@ def format_teacher_prompt(
         raise ValueError(f"Unknown prompt_template {template_name!r}") from exc
 
     language = normalize_language(language)#clean it as dataset.jsonl has it in weird format
-    subject_clean = _clean_subject(subject)
+   
 
     if not language or language == "English":
         stage1_directive = "Restate what the problem is asking, in your own words."
@@ -247,7 +247,7 @@ def format_teacher_prompt(
         )
 
     lang_clause = f" in {language}" if language and language != "English" else ""
-    subject_clause = f" related to subject {subject_clean}" if subject_clean else ""
+    subject_clause = f" from topic '{subject}'" 
 
     user_formatted = user.format(
         instruction=instruction,
