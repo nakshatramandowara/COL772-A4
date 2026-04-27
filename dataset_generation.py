@@ -124,21 +124,22 @@ def _build_instruction(row: dict[str, Any]) -> str:
     return f"{row['question']}\n\n{_options_to_text(options)}"
 
 
-def parse_generation(raw_text: str) -> dict[str, str]:
-    # Reject loops
-    if raw_text.count("<reasoning>") > 1 or raw_text.count("STAGE 1") > 1:
+def parse_generation(raw_text):
+    if raw_text.count("<reasoning>") > 2 or raw_text.count("STAGE 1") > 2:
         return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
-    
-    # Strict parsing only
+    reasoning = ""
     m_reasoning = re.compile(r"<reasoning>(.*?)</reasoning>", re.IGNORECASE | re.DOTALL).search(raw_text)
     m_answer = ANSWER_RE.search(raw_text)
     
-    reasoning = m_reasoning.group(1).strip() if m_reasoning else ""
-    final_answer = m_answer.group(1).upper() if m_answer else ""
+    if m_reasoning:
+        reasoning = m_reasoning.group(1).strip()
+    elif m_answer:
+        # Fallback: no </reasoning> tag, capture from <reasoning> to #### ANSWER
+        fallback_match = re.search(r"<reasoning>(.*?)(?=####\s*ANSWER)", raw_text, re.IGNORECASE | re.DOTALL)
+        if fallback_match:
+            reasoning = fallback_match.group(1).strip()
     
-    # Both must be present for the row to be valid
-    if not (reasoning and final_answer):
-        return {"reasoning": "", "final_answer": "", "raw_generation": raw_text}
+    final_answer = m_answer.group(1).upper() if m_answer else ""
     
     return {"reasoning": reasoning, "final_answer": final_answer, "raw_generation": raw_text}
 # ---------------------------------------------------------------------------
