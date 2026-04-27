@@ -15,7 +15,7 @@ python3 dataset_generation.py \
     --num_samples 4800,1900,1350,850,700 \
     --output_file $OUT_DIR/train.jsonl \
     --val_output_file $OUT_DIR/val.jsonl \
-    --dataset_path data/dataset.jsonl\
+    --dataset_path data/dataset.jsonl \
     --retry_n 3
 
 # Train & Evaluate Both Students ---
@@ -42,16 +42,16 @@ python3 dataset_generation.py \
         --batch_size $bsz \
         --lr $LR \
         --gradient_accumulation_steps $asteps \
-        --epochs 2 \
+        --epochs 2 
 
     
     echo "[3/3] Evaluating $NAME..."
     python3 inference_eval.py \
         --base_model $STUDENT \
         --adapter_path $STUDENT_OUT \
-        --test_data data/dataset.jsonl \
+        --test_data $OUT_DIR/val.jsonl \
         --output_predictions $OUT_DIR/predictions_$NAME.jsonl \
-        --report_file $OUT_DIR/metrics_$NAME.txt \
+        --report_file $OUT_DIR/metrics_$NAME.txt 
         
   
 done
