@@ -7,7 +7,6 @@ import shutil
 import tempfile
 from collections import defaultdict
 from pathlib import Path
-import re
 from dataset_generation import format_teacher_prompt, _build_instruction
 from utils import (
     LANGUAGES,
@@ -17,7 +16,6 @@ from utils import (
     load_vllm_llm,
     prompt_vllm,
     extract_answer,
-    ANSWER_PATTERNS
 )
 
 LOGGER = logging.getLogger(__name__)

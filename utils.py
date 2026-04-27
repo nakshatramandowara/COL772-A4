@@ -75,13 +75,33 @@ def prompt_vllm(
  
     return [[out.text for out in output.outputs] for output in outputs]
 
-LANGUAGES = ["en", "hindi", "bengali", "kannada", "tamil"]
+# Single source of truth for language labels.
+#
+# - LANGUAGES_RAW: the labels as they appear in dataset.jsonl. Only used for
+#   loading from MMLUPro; nothing else in this codebase should touch them.
+# - LANGUAGES: the canonical/standardized labels. Use these everywhere.
+# - LANGUAGE_CSV: canonical labels joined by ",", for help strings/errors.
+# - normalize_language: maps any raw or canonical label to canonical form.
+LANGUAGES_RAW = ["en", "hindi", "bengali", "kannada", "tamil"]
+LANGUAGES = ["English", "Hindi", "Bengali", "Kannada", "Tamil"]
+_RAW_TO_STANDARD = dict(zip(LANGUAGES_RAW, LANGUAGES))
+_STANDARD_LOWER_TO_STANDARD = {s.lower(): s for s in LANGUAGES}
 LANGUAGE_SET = set(LANGUAGES)
 LANGUAGE_CSV = ",".join(LANGUAGES)
 
 
 def normalize_language(value: str | None) -> str:
-    return (value or "").strip().lower()
+    """Map any raw dataset label or canonical label to canonical form."""
+    if not value:
+        return ""
+    key = str(value).strip().lower()
+    if not key:
+        return ""
+    if key in _RAW_TO_STANDARD:
+        return _RAW_TO_STANDARD[key]
+    if key in _STANDARD_LOWER_TO_STANDARD:
+        return _STANDARD_LOWER_TO_STANDARD[key]
+    return str(value).strip()
 
 
 def parse_language_csv(raw: str, arg_name: str) -> set[str]:

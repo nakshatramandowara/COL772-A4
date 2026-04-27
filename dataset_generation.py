@@ -13,15 +13,15 @@ from typing import Any
 import pandas as pd
 from utils import (
     setup_logger,
-    LANGUAGES,
-    LANGUAGE_CSV,
     normalize_language,
     parse_language_csv,
+    LANGUAGES,
+    LANGUAGE_CSV,
     ANSWER_RE,
     build_vllm_prompt,
     load_vllm_llm,
     prompt_vllm,
-    extract_answer
+    extract_answer,
 )
 from data.mmlupro import MMLUPro
 
@@ -86,8 +86,8 @@ def parse_args() -> argparse.Namespace:
         help="Best-of-n samples on retry pass. 1 disables retries.")
     parser.add_argument("--retry_temperature", type=float, default=0.7)
     parser.add_argument("--retry_top_p", type=float, default=0.95)
-    parser.add_argument("--retry_languages", default="kannada,tamil",
-        help=f"Comma-separated languages eligible for retry from {LANGUAGE_CSV}. Empty = all.")
+    parser.add_argument("--retry_languages", default="Kannada,Tamil",
+        help=f"Comma-separated languages eligible for retry. Empty = all.")
     parser.add_argument("--retry_min_agreement", type=int, default=2,
         help="Require at least this many of retry_n samples to agree on the "
              "majority answer for it to count. Else the row stays a failure.")
@@ -238,19 +238,18 @@ def format_teacher_prompt(
     except KeyError as exc:
         raise ValueError(f"Unknown prompt_template {template_name!r}") from exc
 
-    language = normalize_language(language)
-    lang_name = language.capitalize()
+    language = normalize_language(language)#clean it as dataset.jsonl has it in weird format
     subject_clean = _clean_subject(subject)
 
-    if not language or language == "en":
+    if not language or language == "English":
         stage1_directive = "Restate what the problem is asking, in your own words."
     else:
         stage1_directive = (
-            f"Translate the problem from {lang_name} to English, "
+            f"Translate the problem from {language} to English, "
             "then restate what it is asking in your own words."
         )
 
-    lang_clause = f" in {lang_name}" if language and language != "en" else ""
+    lang_clause = f" in {language}" if language and language != "English" else ""
     subject_clause = f" related to subject {subject_clean}" if subject_clean else ""
 
     user_formatted = user.format(
@@ -399,7 +398,7 @@ def _write_val_split(
                     "question": row["question"],
                     "options": list(row["options"]),
                     "gold_answer": gold,
-                    "language": row["language"],
+                    "language": normalize_language(row["language"]),
                     "subject": row.get("subject"),
                     "_idx": row["_idx"],
                 }, ensure_ascii=False) + "\n")
@@ -442,8 +441,16 @@ def run_generate(args: argparse.Namespace) -> None:
         raise FileNotFoundError(f"correct_indices_file not found: {indices_path}")
     with indices_path.open("r", encoding="utf-8") as fp:
         indices_data = json.load(fp)
-    correct_by_lang = indices_data.get("correct_indices", {})
-    val_indices_by_lang = indices_data.get("val_indices", {}) or {}
+    # correct_indices.json uses raw dataset labels ("en", "hindi", ...) — re-key
+    # to canonical labels so the rest of this script speaks one language only.
+    correct_by_lang = {
+        normalize_language(k): v
+        for k, v in (indices_data.get("correct_indices") or {}).items()
+    }
+    val_indices_by_lang = {
+        normalize_language(k): v
+        for k, v in (indices_data.get("val_indices") or {}).items()
+    }
     LOGGER.info("Loaded correct indices from %s", indices_path)
 
     # Materialize val.jsonl from val_indices (carved out during probe; disjoint
