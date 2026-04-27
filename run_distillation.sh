@@ -31,7 +31,7 @@ export HF_TOKEN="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"
         LR="2e-4"
         bsz=5
         asteps=3
-        STUDENT_OUT="model_adapters\distilled_llama1b"
+        STUDENT_OUT="model_adapters/distilled_llama1b"
     fi
     # echo "[2/3] Training $NAME..."
     # python3 train_distill.py \
